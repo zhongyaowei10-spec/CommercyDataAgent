@@ -1,18 +1,31 @@
-node_modules/
+# Build output and dependencies
 target/
-pom.xml.tag
-pom.xml.releaseBackup
-pom.xml.versionsBackup
-pom.xml.next
-release.properties
-dependency-reduced-pom.xml
-buildNumber.properties
-.mvn/timing.properties
-# https://maven.apache.org/tools/wrapper/#Usage_with_or_without_Binary_JAR
-.mvn/wrapper/maven-wrapper.jar
+node_modules/
+dist/
 
-# Eclipse m2e generated files
-# Eclipse Core
-.project
-# JDT-specific (Eclipse Java Development Tools)
-.classpath
+# Test reports and logs
+coverage/
+playwright-report/
+test-results/
+*.log
+
+# Local environment files
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Editor and OS files
+/.idea/
+/CommerceDataAgent.code-workspace
+.DS_Store
+Thumbs.db
+
+# Installed tools and local execution state
+/.superpowers/
+/.agents/skills/.openspec-target
+/.agents/skills/superpowers/
+/.agents/skills/openspec/
+/.agents/skills/openspec-*/
+!/.agents/skills/openspec-executing-plans/
+!/.agents/skills/openspec-write-plan/
