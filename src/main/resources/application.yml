@@ -1,0 +1,20 @@
+spring:
+  profile:
+    active: demo
+  application:
+    name: commerce-dataagent
+  mvc:
+    problemdetails:
+      enabled: true
+  datasource:
+    url: jdbc:mysql://127.0.0.1:3306/commerce
+    username: root
+    password: 1234
+    hikari:
+      connection-timeout: 3000
+server:
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        same-site: lax

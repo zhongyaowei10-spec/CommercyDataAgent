@@ -1,0 +1,60 @@
+services:
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:${COMMERCE_PORT:-8080}:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: ${COMMERCE_PROFILE:-demo}
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/commerce
+      SPRING_DATASOURCE_USERNAME: commerce
+      SPRING_DATASOURCE_PASSWORD: ${COMMERCE_DB_PASSWORD:-commerce-local}
+      COMMERCE_MILVUS_HEALTH_URL: http://milvus:9091/healthz
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/health"]
+      interval: 3s
+      timeout: 8s
+      retries: 30
+    depends_on:
+      mysql:
+        condition: service_healthy
+      milvus:
+        condition: service_healthy
+
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: commerce
+      MYSQL_USER: commerce
+      MYSQL_PASSWORD: ${COMMERCE_DB_PASSWORD:-commerce-local}
+      MYSQL_ROOT_PASSWORD: ${COMMERCE_DB_ROOT_PASSWORD:-commerce-root-local}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'MYSQL_PWD="$$MYSQL_PASSWORD" mysql --protocol=tcp -h 127.0.0.1 -u"$$MYSQL_USER" "$$MYSQL_DATABASE" -e "SELECT 1"'
+      interval: 3s
+      timeout: 4s
+      retries: 35
+
+  milvus:
+    image: milvusdb/milvus:v2.6.23
+    command: ["milvus", "run", "standalone"]
+    environment:
+      ETCD_USE_EMBED: "true"
+      ETCD_DATA_DIR: /var/lib/milvus/etcd
+      ETCD_CONFIG_PATH: /milvus/configs/embedEtcd.yaml
+      COMMON_STORAGETYPE: local
+      DEPLOY_MODE: STANDALONE
+    volumes:
+      - milvus-data:/var/lib/milvus
+      - ./src/main/docker/embedEtcd.yaml:/milvus/configs/embedEtcd.yaml:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9091/healthz"]
+      interval: 3s
+      timeout: 4s
+      retries: 35
+
+volumes:
+  mysql-data:
+  milvus-data:
