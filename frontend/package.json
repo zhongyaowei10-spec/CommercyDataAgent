@@ -7,7 +7,7 @@
     "dev:shop": "vite --mode shop",
     "dev:admin": "vite --mode admin --port 5174",
     "test": "jest --runInBand",
-    "e2e": "pwsh -NoProfile -File tests/compose-smoke.ps1"
+    "e2e": "pwsh -NoProfile -File ../tests/compose-smoke.ps1"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",

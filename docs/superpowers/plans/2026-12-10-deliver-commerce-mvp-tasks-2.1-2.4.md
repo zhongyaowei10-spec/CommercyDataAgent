@@ -16,23 +16,23 @@
 - Flyway 从现有 V001 追加迁移并保留历史演示订单。应用层所有数据库读写使用 MyBatis 参数绑定。确认库存扣减与恢复时保留非负约束。
 - 数据库集成用例运行在独立 Compose 项目真实 MySQL 8.4 上，通过 HTTP 调用正式应用。测试只在该项目设置竞争、改价和历史日期样本。浏览器用例走现有登录页面和两个同源入口。
 - 交易从 `PENDING_PAYMENT` 开始。模拟支付进入 `PENDING_SHIPMENT`，关单进入 `CLOSED`，然后各自沿合法状态处理。支付和退款金额由订单快照确定。
-- 当前工作区没有初始提交，沿用该项目目录和当前聊天执行，使用独立 Compose 验收环境。记录 RED 和 GREEN 证据后再勾选 OpenSpec。
+- 使用独立 Compose 验收环境，记录 RED 和 GREEN 证据后再勾选 OpenSpec。
 
 ## 验收命令
 
 在 PowerShell 中用 Java 21 构建。新建独立测试项目时，在交易用例之前执行基础验收，使库存种子断言基于初始数据。
 
 ```powershell
-pnpm install --frozen-lockfile
-pnpm test
-pnpm build
-.\mvnw.cmd clean package
+pnpm --dir frontend install --frozen-lockfile
+pnpm --dir frontend test
+pnpm --dir frontend build
+.\backend\mvnw.cmd -f backend/pom.xml clean package
 $env:COMMERCE_PORT = '18082'
 docker compose -p commerce-dataagent-task2-final-test up -d --build --wait
-pnpm run e2e commerce-dataagent-task2-final-test
+pnpm --dir frontend run e2e commerce-dataagent-task2-final-test
 pwsh -NoProfile -File tests/trade-smoke.ps1 -Stage all
-pnpm exec playwright install chromium
-pnpm exec playwright test tests/browser/trade.spec.cjs --workers=1
+pnpm --dir frontend exec playwright install chromium
+pnpm --dir frontend exec playwright test tests/browser/trade.spec.cjs --workers=1
 ```
 
 若使用已安装的 Google Chrome，在运行 Playwright 前设置 `$env:COMMERCE_BROWSER_CHANNEL = 'chrome'`。自定义测试端口时设置 `COMMERCE_TEST_URL`。
@@ -49,7 +49,7 @@ pnpm exec playwright test tests/browser/trade.spec.cjs --workers=1
 <!-- openspec-task: 2.1 -->
 ### Task 1: 演示商品浏览、下单和订单页面
 
-**文件**：`src/main/resources/db/migration/V002__checkout.sql`、`src/main/java/com/commerce/dataagent/order/`、`src/frontend/shop/ShopScreen.vue`、`src/frontend/shared/AccessScreen.vue`、`src/frontend/shared/trade-client.ts`、`tests/trade-smoke.ps1`、`tests/browser/trade.spec.cjs`。
+**文件**：`backend/src/main/resources/db/migration/V002__checkout.sql`、`backend/src/main/java/com/commerce/dataagent/` 中的订单接口、服务与 Mapper、`frontend/shop/ShopScreen.vue`、`frontend/shared/AccessScreen.vue`、`frontend/shared/trade-client.ts`、`tests/trade-smoke.ps1`、`frontend/tests/browser/trade.spec.cjs`。
 
 **接口**：`GET /api/customer/catalog` 返回 SKU、品类、单价和可售量。`POST /api/customer/orders` 接收 `items[{skuId,quantity,unitPrice}]` 和 `address{recipient,phone,street}`，返回订单详情和 `201`。顾客列表及详情保留 `orderNumber/status/totalAmount`，详情附带快照和下单时间。
 
@@ -61,7 +61,7 @@ pnpm exec playwright test tests/browser/trade.spec.cjs --workers=1
 <!-- openspec-task: 2.2 -->
 ### Task 2: 真实 MySQL 校验、原子预占和历史快照
 
-**文件**：`tests/trade-smoke.ps1`、`src/main/java/com/commerce/dataagent/order/CheckoutService.java`、`CatalogMapper.java`。
+**文件**：`tests/trade-smoke.ps1`、`backend/src/main/java/com/commerce/dataagent/service/CheckoutService.java`、`backend/src/main/java/com/commerce/dataagent/mapper/CatalogMapper.java`。
 
 **接口**：`409` 携带价格变化或库存不足原因。未变化的价格只作为重验条件，金额由锁定后读取的当前价计算。
 
@@ -73,7 +73,7 @@ pnpm exec playwright test tests/browser/trade.spec.cjs --workers=1
 <!-- openspec-task: 2.3 -->
 ### Task 3: 模拟支付及待支付关单
 
-**文件**：`src/main/resources/db/migration/V003__order_payments.sql`、`src/main/java/com/commerce/dataagent/order/OrderLifecycleService.java`、`OrderLifecycleMapper.java`、`CustomerOrderController.java`、`src/frontend/shop/ShopScreen.vue`、`tests/trade-smoke.ps1`。
+**文件**：`backend/src/main/resources/db/migration/V003__order_payments.sql`、`backend/src/main/java/com/commerce/dataagent/service/OrderLifecycleService.java`、`backend/src/main/java/com/commerce/dataagent/mapper/OrderLifecycleMapper.java`、`backend/src/main/java/com/commerce/dataagent/controller/CustomerOrderController.java`、`frontend/shop/ShopScreen.vue`、`tests/trade-smoke.ps1`。
 
 **接口**：顾客 `POST /api/customer/orders/{number}/pay` 或 `/close`。支付和关单只允许待支付订单，同一订单的支付成功事件唯一。重复支付成功返回当前原订单状态。支付扣减实存和预占，关单只释放预占。
 
@@ -85,7 +85,7 @@ pnpm exec playwright test tests/browser/trade.spec.cjs --workers=1
 <!-- openspec-task: 2.4 -->
 ### Task 4: 手工发货、确认收货及未发货整单退款
 
-**文件**：`src/main/resources/db/migration/V004__order_fulfillment.sql`、`src/main/java/com/commerce/dataagent/order/`、`src/frontend/admin/FulfillmentScreen.vue`、`src/frontend/shop/ShopScreen.vue`、`tests/trade-smoke.ps1`、`tests/browser/trade.spec.cjs`。
+**文件**：`backend/src/main/resources/db/migration/V004__order_fulfillment.sql`、`backend/src/main/java/com/commerce/dataagent/` 中的履约接口、服务与 Mapper、`frontend/admin/FulfillmentScreen.vue`、`frontend/shop/ShopScreen.vue`、`tests/trade-smoke.ps1`、`frontend/tests/browser/trade.spec.cjs`。
 
 **接口**：运营在 `/api/admin/fulfillment/orders` 查看和操作订单，支持 `/{number}/ship`、`/{number}/refund-review`、`/{number}/refund`。顾客通过 `/api/customer/orders/{number}/receive` 或 `/refund-request` 确认收货或提交退款原因。审核记录保存人员、决定、理由和时间。
 

@@ -1,3 +1,4 @@
 **
-!target/
-!target/commerce-dataagent-0.1.0-SNAPSHOT.jar
+!backend/
+!backend/target/
+!backend/target/commerce-dataagent-0.1.0-SNAPSHOT.jar

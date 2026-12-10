@@ -34,9 +34,9 @@ importers:
         specifier: ^8.0.0
         version: 8.4.2(@types/node@26.6.11)
 
-  frontend/admin: {}
+  admin: {}
 
-  frontend/shop: {}
+  shop: {}
 
 packages:
 

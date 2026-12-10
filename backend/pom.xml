@@ -49,17 +49,16 @@
         </dependency>
     </dependencies>
     <build>
-        <testSourceDirectory>tests/java</testSourceDirectory>
         <resources>
             <resource>
                 <directory>src/main/resources</directory>
             </resource>
             <resource>
-                <directory>frontend/shop/dist</directory>
+                <directory>${project.basedir}/../frontend/shop/dist</directory>
                 <targetPath>static/shop</targetPath>
             </resource>
             <resource>
-                <directory>frontend/admin/dist</directory>
+                <directory>${project.basedir}/../frontend/admin/dist</directory>
                 <targetPath>static/admin</targetPath>
             </resource>
         </resources>

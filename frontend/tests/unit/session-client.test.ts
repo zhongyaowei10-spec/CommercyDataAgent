@@ -1,4 +1,4 @@
-import { createSessionClient } from '../../frontend/shared/session-client';
+import { createSessionClient } from '../../shared/session-client';
 
 test('login fetches a CSRF token and submits credentials to the same origin', async () => {
   const requests: Array<{ path: string; init?: RequestInit }> = [];

@@ -8,6 +8,7 @@ coverage/
 playwright-report/
 test-results/
 *.log
+tests/
 
 # Local environment files
 .env
@@ -29,3 +30,4 @@ Thumbs.db
 /.agents/skills/openspec-*/
 !/.agents/skills/openspec-executing-plans/
 !/.agents/skills/openspec-write-plan/
+openspec/

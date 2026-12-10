@@ -14,4 +14,3 @@ INSERT INTO skus (id, category_id, sku_code, name, unit_price, stock_quantity) V
 INSERT INTO orders (id, order_number, customer_id, order_status, total_amount) VALUES
 (1, 'DEMO-ORDER-A', 1, 'CLOSED', 129.00),
 (2, 'DEMO-ORDER-B', 2, 'CLOSED', 60.00);
-s

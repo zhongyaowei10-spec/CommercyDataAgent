@@ -48,7 +48,7 @@ services:
       DEPLOY_MODE: STANDALONE
     volumes:
       - milvus-data:/var/lib/milvus
-      - ./src/main/docker/embedEtcd.yaml:/milvus/configs/embedEtcd.yaml:ro
+      - ./docker/embedEtcd.yaml:/milvus/configs/embedEtcd.yaml:ro
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:9091/healthz"]
       interval: 3s

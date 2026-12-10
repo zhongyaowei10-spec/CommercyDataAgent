@@ -1,14 +1,14 @@
 schema: spec-driven
 
 project:
-  test_commands: ["npm test"]           # 测试命令
-  e2e_command: "npm run e2e"            # E2E 测试命令（可选）
+  test_commands: ['pnpm --dir frontend test', '.\backend\mvnw.cmd -f backend/pom.xml test']
+  e2e_command: "pnpm --dir frontend run e2e"
   custom_verification_checks: []        # 自定义检查
 
 context: |
   本项目是一个 传统电商+Agent经营问数+决策+NLSQL 应用，使用 JAVA+Spring AI Alibaba 开发。
-  采用 TypeScript + Jest 进行测试，遵循 TDD 开发流程。
-  目录结构：src/ 存放源码，tests/ 存放测试文件。
+  前端使用 TypeScript、Jest 和 Playwright，后端使用 Java 和 JUnit，遵循 TDD 开发流程。
+  frontend/ 存放前端与其测试，backend/ 存放后端与其测试，tests/ 存放跨模块验收脚本。
 
 #rules:
 #  tasks: |

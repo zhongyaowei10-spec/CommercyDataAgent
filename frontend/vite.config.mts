@@ -6,7 +6,7 @@ export default defineConfig(({ mode }) => {
   const app = mode === 'admin' ? 'admin' : 'shop';
 
   return {
-    root: fileURLToPath(new URL(`./frontend/${app}/`, import.meta.url)),
+    root: fileURLToPath(new URL(`./${app}/`, import.meta.url)),
     base: `/${app}/`,
     plugins: [vue()],
     server: {
