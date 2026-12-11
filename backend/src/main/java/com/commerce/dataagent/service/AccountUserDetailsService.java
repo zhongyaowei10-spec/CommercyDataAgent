@@ -1,6 +1,8 @@
 package com.commerce.dataagent.service;
 
+import com.commerce.dataagent.domain.po.AccountCredentialsPO;
 import com.commerce.dataagent.mapper.AccountMapper;
+import java.util.Optional;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -10,19 +12,22 @@ import org.springframework.stereotype.Service;
 @Service("users")
 class AccountUserDetailsService implements UserDetailsService {
 
-    private final AccountMapper accounts;
+    private final AccountMapper accountMapper;
 
-    AccountUserDetailsService(AccountMapper accounts) {
-        this.accounts = accounts;
+    AccountUserDetailsService(AccountMapper accountMapper) {
+        this.accountMapper = accountMapper;
     }
 
     @Override
     public UserDetails loadUserByUsername(String username) {
-        return accounts.findByUsername(username)
-                .map(account -> User.withUsername(account.username())
-                        .password(account.passwordHash())
-                        .roles(account.role())
-                        .build())
-                .orElseThrow(() -> new UsernameNotFoundException("Account not found"));
+        Optional<AccountCredentialsPO> accountResult = accountMapper.findByUsername(username);
+        if (accountResult.isEmpty()) {
+            throw new UsernameNotFoundException("Account not found");
+        }
+        AccountCredentialsPO account = accountResult.get();
+        return User.withUsername(account.username())
+                .password(account.passwordHash())
+                .roles(account.role())
+                .build();
     }
 }

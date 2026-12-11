@@ -13,47 +13,50 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class OrderLifecycleService {
 
-    private final CustomerOrderMapper orders;
-    private final OrderLifecycleMapper lifecycle;
+    private final CustomerOrderMapper customerOrderMapper;
+    private final OrderLifecycleMapper orderLifecycleMapper;
 
-    OrderLifecycleService(CustomerOrderMapper orders, OrderLifecycleMapper lifecycle) {
-        this.orders = orders;
-        this.lifecycle = lifecycle;
+    OrderLifecycleService(CustomerOrderMapper customerOrderMapper, OrderLifecycleMapper orderLifecycleMapper) {
+        this.customerOrderMapper = customerOrderMapper;
+        this.orderLifecycleMapper = orderLifecycleMapper;
     }
 
     @Transactional
-    public void pay(String number, String username) {
-        OrderPO order = lockOwned(number, username);
-        if (lifecycle.hasEvent(order.id(), OrderEventType.PAYMENT)) {
+    public void pay(String orderNumber, String username) {
+        OrderPO order = lockOwned(orderNumber, username);
+        if (orderLifecycleMapper.hasEvent(order.id(), OrderEventType.PAYMENT)) {
             return;
         }
         requireStatus(order, OrderStatus.PENDING_PAYMENT, "只有待支付订单可以模拟支付。");
-        for (OrderItemPO line : orders.items(order.id())) {
-            requireUpdated(lifecycle.consumeStock(line.skuId(), line.quantity()), "Could not consume order stock");
+        for (OrderItemPO orderItem : customerOrderMapper.items(order.id())) {
+            int affectedRows = orderLifecycleMapper.consumeStock(orderItem.skuId(), orderItem.quantity());
+            requireUpdated(affectedRows, "Could not consume order stock");
         }
-        lifecycle.addEvent(order.id(), OrderEventType.PAYMENT, order.totalAmount());
+        orderLifecycleMapper.addEvent(order.id(), OrderEventType.PAYMENT, order.totalAmount());
         changeStatus(order, OrderStatus.PENDING_SHIPMENT);
     }
 
     @Transactional
-    public void close(String number, String username) {
-        OrderPO order = lockOwned(number, username);
+    public void close(String orderNumber, String username) {
+        OrderPO order = lockOwned(orderNumber, username);
         if (order.status() == OrderStatus.CLOSED) {
             return;
         }
         requireStatus(order, OrderStatus.PENDING_PAYMENT, "只有待支付订单可以关单。");
-        for (OrderItemPO line : orders.items(order.id())) {
-            requireUpdated(lifecycle.releaseStock(line.skuId(), line.quantity()), "Could not release order stock");
+        for (OrderItemPO orderItem : customerOrderMapper.items(order.id())) {
+            int affectedRows = orderLifecycleMapper.releaseStock(orderItem.skuId(), orderItem.quantity());
+            requireUpdated(affectedRows, "Could not release order stock");
         }
         changeStatus(order, OrderStatus.CLOSED);
     }
 
-    OrderPO lockOwned(String number, String username) {
-        return OrderQueryService.requireOrder(orders.lockOwned(number, username));
+    OrderPO lockOwned(String orderNumber, String username) {
+        return OrderQueryService.requireOrder(customerOrderMapper.lockOwned(orderNumber, username));
     }
 
-    void changeStatus(OrderPO order, OrderStatus next) {
-        requireUpdated(lifecycle.changeStatus(order.id(), order.status(), next), "Order state changed during transaction");
+    void changeStatus(OrderPO order, OrderStatus nextStatus) {
+        int affectedRows = orderLifecycleMapper.changeStatus(order.id(), order.status(), nextStatus);
+        requireUpdated(affectedRows, "Order state changed during transaction");
     }
 
     static void requireStatus(OrderPO order, OrderStatus status, String message) {

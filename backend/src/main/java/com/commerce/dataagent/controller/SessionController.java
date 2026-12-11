@@ -2,6 +2,7 @@ package com.commerce.dataagent.controller;
 
 import com.commerce.dataagent.domain.vo.CsrfTokenVO;
 import com.commerce.dataagent.domain.vo.SessionVO;
+import java.util.NoSuchElementException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.web.csrf.CsrfToken;
@@ -18,12 +19,13 @@ class SessionController {
 
     @GetMapping("/api/auth/session")
     SessionVO session(Authentication authentication) {
-        String role = authentication.getAuthorities().stream()
-                .map(GrantedAuthority::getAuthority)
-                .filter(authority -> authority.startsWith("ROLE_"))
-                .map(authority -> authority.substring("ROLE_".length()))
-                .findFirst()
-                .orElseThrow();
-        return new SessionVO(authentication.getName(), role);
+        for (GrantedAuthority grantedAuthority : authentication.getAuthorities()) {
+            String authority = grantedAuthority.getAuthority();
+            if (authority.startsWith("ROLE_")) {
+                String role = authority.substring("ROLE_".length());
+                return new SessionVO(authentication.getName(), role);
+            }
+        }
+        throw new NoSuchElementException("No value present");
     }
 }

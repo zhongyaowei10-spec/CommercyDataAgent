@@ -21,54 +21,56 @@ import static com.commerce.dataagent.service.OrderLifecycleService.requireUpdate
 @Service
 public class FulfillmentService {
 
-    private final CustomerOrderMapper orders;
-    private final FulfillmentMapper fulfillment;
-    private final OrderLifecycleMapper lifecycle;
-    private final OrderLifecycleService transitions;
+    private final CustomerOrderMapper customerOrderMapper;
+    private final FulfillmentMapper fulfillmentMapper;
+    private final OrderLifecycleMapper orderLifecycleMapper;
+    private final OrderLifecycleService orderLifecycleService;
 
-    FulfillmentService(CustomerOrderMapper orders, FulfillmentMapper fulfillment, OrderLifecycleMapper lifecycle,
-                       OrderLifecycleService transitions) {
-        this.orders = orders;
-        this.fulfillment = fulfillment;
-        this.lifecycle = lifecycle;
-        this.transitions = transitions;
+    FulfillmentService(CustomerOrderMapper customerOrderMapper, FulfillmentMapper fulfillmentMapper,
+                       OrderLifecycleMapper orderLifecycleMapper, OrderLifecycleService orderLifecycleService) {
+        this.customerOrderMapper = customerOrderMapper;
+        this.fulfillmentMapper = fulfillmentMapper;
+        this.orderLifecycleMapper = orderLifecycleMapper;
+        this.orderLifecycleService = orderLifecycleService;
     }
 
     @Transactional
-    public void ship(String number, String operator, ShipmentRequest request) {
+    public void ship(String orderNumber, String operatorUsername, ShipmentRequest request) {
         if (CheckoutService.invalidText(request.carrier(), 80) || CheckoutService.invalidText(request.trackingNumber(), 80)) {
             throw OrderFailure.invalid("请填写承运商和运单号，各不超过 80 字。");
         }
-        OrderPO order = lockManaged(number);
+        OrderPO order = lockManaged(orderNumber);
         requireStatus(order, OrderStatus.PENDING_SHIPMENT, "只有待发货且没有进行中退款的订单可以发货。");
-        requireUpdated(fulfillment.ship(order.id(), request.carrier().strip(), request.trackingNumber().strip(), operator),
-                "Could not record shipment");
-        transitions.changeStatus(order, OrderStatus.SHIPPED);
+        String carrier = request.carrier().strip();
+        String trackingNumber = request.trackingNumber().strip();
+        int affectedRows = fulfillmentMapper.ship(order.id(), carrier, trackingNumber, operatorUsername);
+        requireUpdated(affectedRows, "Could not record shipment");
+        orderLifecycleService.changeStatus(order, OrderStatus.SHIPPED);
     }
 
     @Transactional
-    public void receive(String number, String username) {
-        OrderPO order = transitions.lockOwned(number, username);
+    public void receive(String orderNumber, String username) {
+        OrderPO order = orderLifecycleService.lockOwned(orderNumber, username);
         if (order.status() == OrderStatus.COMPLETED) {
             return;
         }
         requireStatus(order, OrderStatus.SHIPPED, "只有已发货订单可以确认收货。");
-        transitions.changeStatus(order, OrderStatus.COMPLETED);
+        orderLifecycleService.changeStatus(order, OrderStatus.COMPLETED);
     }
 
     @Transactional
-    public void requestRefund(String number, String username, RefundRequest request) {
+    public void requestRefund(String orderNumber, String username, RefundRequest request) {
         if (CheckoutService.invalidText(request.reason(), 500)) {
             throw OrderFailure.invalid("请填写退款申请原因，最多 500 字。");
         }
-        OrderPO order = transitions.lockOwned(number, username);
+        OrderPO order = orderLifecycleService.lockOwned(orderNumber, username);
         requireStatus(order, OrderStatus.PENDING_SHIPMENT, "只有已支付、未发货且没有进行中退款的订单可以申请整单退款。");
-        fulfillment.requestRefund(order.id(), request.reason().strip());
-        transitions.changeStatus(order, OrderStatus.REFUND_REQUESTED);
+        fulfillmentMapper.requestRefund(order.id(), request.reason().strip());
+        orderLifecycleService.changeStatus(order, OrderStatus.REFUND_REQUESTED);
     }
 
     @Transactional
-    public void reviewRefund(String number, String operator, RefundReview request) {
+    public void reviewRefund(String orderNumber, String operatorUsername, RefundReview request) {
         if (request.refundId() <= 0 || request.approved() == null) {
             throw OrderFailure.invalid("请为当前退款申请选择批准或驳回。");
         }
@@ -76,31 +78,43 @@ public class FulfillmentService {
         if (reason.length() > 500 || (!request.approved() && reason.isEmpty())) {
             throw OrderFailure.invalid("审核说明最多 500 字，驳回时请填写原因。");
         }
-        OrderPO order = lockManaged(number);
+        OrderPO order = lockManaged(orderNumber);
         requireStatus(order, OrderStatus.REFUND_REQUESTED, "当前订单没有待审核的退款申请。");
-        RefundStatus outcome = request.approved() ? RefundStatus.APPROVED : RefundStatus.REJECTED;
-        if (fulfillment.reviewRefund(order.id(), request.refundId(), outcome, reason, operator) != 1) {
+        RefundStatus refundStatus;
+        OrderStatus nextOrderStatus;
+        if (request.approved()) {
+            refundStatus = RefundStatus.APPROVED;
+            nextOrderStatus = OrderStatus.REFUND_APPROVED;
+        } else {
+            refundStatus = RefundStatus.REJECTED;
+            nextOrderStatus = OrderStatus.PENDING_SHIPMENT;
+        }
+        int affectedRows = fulfillmentMapper.reviewRefund(
+                order.id(), request.refundId(), refundStatus, reason, operatorUsername);
+        if (affectedRows != 1) {
             throw OrderFailure.conflict(order.status(), "退款申请已变化，请刷新后重新审核。");
         }
-        transitions.changeStatus(order, request.approved() ? OrderStatus.REFUND_APPROVED : OrderStatus.PENDING_SHIPMENT);
+        orderLifecycleService.changeStatus(order, nextOrderStatus);
     }
 
     @Transactional
-    public void refund(String number) {
-        OrderPO order = lockManaged(number);
-        if (lifecycle.hasEvent(order.id(), OrderEventType.REFUND)) {
+    public void refund(String orderNumber) {
+        OrderPO order = lockManaged(orderNumber);
+        if (orderLifecycleMapper.hasEvent(order.id(), OrderEventType.REFUND)) {
             return;
         }
         requireStatus(order, OrderStatus.REFUND_APPROVED, "退款须先由运营审核批准。");
-        requireUpdated(fulfillment.completeRefund(order.id()), "Could not complete refund request");
-        for (OrderItemPO line : orders.items(order.id())) {
-            requireUpdated(lifecycle.restock(line.skuId(), line.quantity()), "Could not return refunded stock");
+        int completedRows = fulfillmentMapper.completeRefund(order.id());
+        requireUpdated(completedRows, "Could not complete refund request");
+        for (OrderItemPO orderItem : customerOrderMapper.items(order.id())) {
+            int restockedRows = orderLifecycleMapper.restock(orderItem.skuId(), orderItem.quantity());
+            requireUpdated(restockedRows, "Could not return refunded stock");
         }
-        lifecycle.addEvent(order.id(), OrderEventType.REFUND, order.totalAmount());
-        transitions.changeStatus(order, OrderStatus.REFUNDED);
+        orderLifecycleMapper.addEvent(order.id(), OrderEventType.REFUND, order.totalAmount());
+        orderLifecycleService.changeStatus(order, OrderStatus.REFUNDED);
     }
 
-    private OrderPO lockManaged(String number) {
-        return OrderQueryService.requireOrder(orders.lockManaged(number));
+    private OrderPO lockManaged(String orderNumber) {
+        return OrderQueryService.requireOrder(customerOrderMapper.lockManaged(orderNumber));
     }
 }

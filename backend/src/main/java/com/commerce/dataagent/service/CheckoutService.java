@@ -11,6 +11,8 @@ import com.commerce.dataagent.mapper.CatalogMapper;
 import com.commerce.dataagent.mapper.CustomerOrderMapper;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -20,59 +22,67 @@ import org.springframework.transaction.annotation.Transactional;
 public class CheckoutService {
 
     private static final BigDecimal MAX_TOTAL = new BigDecimal("9999999999.99");
-    private final CatalogMapper catalog;
-    private final CustomerOrderMapper orders;
-    private final OrderQueryService queries;
+    private final CatalogMapper catalogMapper;
+    private final CustomerOrderMapper customerOrderMapper;
+    private final OrderQueryService orderQueryService;
 
-    CheckoutService(CatalogMapper catalog, CustomerOrderMapper orders, OrderQueryService queries) {
-        this.catalog = catalog;
-        this.orders = orders;
-        this.queries = queries;
+    CheckoutService(CatalogMapper catalogMapper, CustomerOrderMapper customerOrderMapper,
+                    OrderQueryService orderQueryService) {
+        this.catalogMapper = catalogMapper;
+        this.customerOrderMapper = customerOrderMapper;
+        this.orderQueryService = orderQueryService;
     }
 
     @Transactional
     public OrderDetailVO create(String username, CheckoutRequest request) {
         AddressDTO address = validateAddress(request.address());
-        var lines = new TreeMap<Long, RequestedItem>();
+        // 按 SKU ID 升序加锁，保持并发下单时的锁顺序一致。
+        SortedMap<Long, RequestedItem> requestedItems = new TreeMap<>();
         if (request.items() == null || request.items().isEmpty()) {
             throw OrderFailure.invalid("请选择商品和数量。");
         }
         for (RequestedItem item : request.items()) {
-            if (item == null || item.skuId() <= 0 || item.quantity() <= 0 || item.unitPrice() == null
-                    || lines.putIfAbsent(item.skuId(), item) != null) {
+            if (item == null || item.skuId() <= 0 || item.quantity() <= 0 || item.unitPrice() == null) {
+                throw OrderFailure.invalid("每种商品须提交一条有效数量和确认价格。");
+            }
+            RequestedItem previousItem = requestedItems.putIfAbsent(item.skuId(), item);
+            if (previousItem != null) {
                 throw OrderFailure.invalid("每种商品须提交一条有效数量和确认价格。");
             }
         }
 
-        var reserved = new ArrayList<ReservedItem>();
+        List<ReservedItem> reservedItems = new ArrayList<>();
         BigDecimal total = BigDecimal.ZERO;
-        for (RequestedItem line : lines.values()) {
-            SkuPO sku = catalog.lock(line.skuId());
+        for (RequestedItem requestedItem : requestedItems.values()) {
+            SkuPO sku = catalogMapper.lock(requestedItem.skuId());
             if (sku == null) {
                 throw OrderFailure.conflict("商品已不可用，请刷新商品列表。");
             }
-            if (sku.unitPrice().compareTo(line.unitPrice()) != 0) {
+            if (sku.unitPrice().compareTo(requestedItem.unitPrice()) != 0) {
                 throw OrderFailure.conflict(sku.name() + "价格已变化，请确认最新售价。");
             }
-            if (catalog.reserve(sku.skuId(), line.quantity()) != 1) {
+            int reservedRows = catalogMapper.reserve(sku.skuId(), requestedItem.quantity());
+            if (reservedRows != 1) {
                 throw OrderFailure.conflict(sku.name() + "库存不足，请调整购买数量。");
             }
-            reserved.add(new ReservedItem(sku, line.quantity()));
-            total = total.add(sku.unitPrice().multiply(BigDecimal.valueOf(line.quantity())));
+            reservedItems.add(new ReservedItem(sku, requestedItem.quantity()));
+            BigDecimal lineAmount = sku.unitPrice().multiply(BigDecimal.valueOf(requestedItem.quantity()));
+            total = total.add(lineAmount);
         }
         if (total.compareTo(MAX_TOTAL) > 0) {
             throw OrderFailure.invalid("订单金额超出上限，请减少购买数量。");
         }
 
-        String number = UUID.randomUUID().toString();
-        if (orders.create(number, username, total, address) != 1) {
+        String orderNumber = UUID.randomUUID().toString();
+        int createdRows = customerOrderMapper.create(orderNumber, username, total, address);
+        if (createdRows != 1) {
             throw OrderFailure.missing();
         }
-        OrderPO order = queries.findOwned(number, username);
-        for (ReservedItem line : reserved) {
-            orders.addItem(order.id(), line.sku(), line.quantity());
+        OrderPO order = orderQueryService.findOwned(orderNumber, username);
+        for (ReservedItem reservedItem : reservedItems) {
+            customerOrderMapper.addItem(order.id(), reservedItem.sku(), reservedItem.quantity());
         }
-        return queries.detail(order, false);
+        return orderQueryService.customerDetail(order);
     }
 
     private static AddressDTO validateAddress(AddressDTO address) {
