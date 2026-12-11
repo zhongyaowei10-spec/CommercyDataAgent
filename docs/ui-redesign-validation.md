@@ -36,3 +36,16 @@ Playwright 覆盖：交易（SHOP-01/02/05–07）、购物车（SHOP-03）、�
 - 移动端仅做布局验证，未跑移动端浏览器用例。
 - 浏览器用例依赖 18090 预览环境；修改 Vue 后需重跑 `scripts/ui-preview.ps1`（内含 build、打包、重启与健康检查，JVM 以 `-Duser.timezone=UTC` 运行以匹配 MySQL 容器时区）。
 - 共享测试库会被历史用例数据污染，库存或 ¥318 断言异常时先重建 `commerce` 库并重启应用。
+
+## Shopify 风格二次改版（2026-12-11）
+
+参考 `awesome-design-md/design-md/shopify/DESIGN.md` 重做视觉层，结构与全部交互契约未变。
+
+- 画布：商城与工作台统一暖白 `#fbfbf5`，卡片纯白 `+ 1px #e4e4e7`，管理端 rail 与商城页脚用纯黑 `#000`。
+- 强调：主按钮与关键数字改纯黑；薄荷 `#c1fbd4` 只做面填充（标签、选中状态、当前峰值柱、正向状态 pill），不做文字色。
+- 字体：标题走 `--font-display`（Helvetica Neue 回退）300–330 细体 + 字距 .02em，正文 Inter 420。
+- 形状：按钮全部 pill（999px），输入框与次级控件 8px，卡片 12px，营销画框 20px；去掉了阴影卡片与彩色渐变。
+- 组件：`ProductCard` 线稿改黑色细线、标签改薄荷 pill；`AnalyticsChart` 柱体改黑色、峰值柱薄荷描边；`AdminShell` 选中态改 `#1e2c31` 实底。
+- 新增商城首屏营销区（细体标题 + 薄荷推荐画框 + 黑色/描边 pill 按钮），点击「选购今日特惠」滚动到商品区。
+
+验证：`pnpm --dir frontend test` 4/4；`pnpm --dir frontend build` 双入口成功；Playwright 14/14（2026-12-11 23:52 运行，运行后生效版本已复位 V1）。截图见 `demo/redesign/screens3/`。
