@@ -3,6 +3,20 @@ package com.commerce.dataagent.domain.po;
 
 
 public class AnalyticsRulePO {
+    private String dataset = "ORDER_ITEMS";
+    private String dimensions = "DAY,SKU,CATEGORY";
+    private Long skuFilter;
+    private Long categoryFilter;
+
+    public String getDataset() { return dataset; }
+    public void setDataset(String dataset) { this.dataset = dataset; }
+    public String getDimensions() { return dimensions; }
+    public void setDimensions(String dimensions) { this.dimensions = dimensions; }
+    public Long getSkuFilter() { return skuFilter; }
+    public void setSkuFilter(Long skuFilter) { this.skuFilter = skuFilter; }
+    public Long getCategoryFilter() { return categoryFilter; }
+    public void setCategoryFilter(Long categoryFilter) { this.categoryFilter = categoryFilter; }
+
     private String metricId;
     private String label;
     private String eventType;

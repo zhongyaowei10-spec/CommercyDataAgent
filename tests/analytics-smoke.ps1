@@ -117,7 +117,7 @@ try {
         $null = Sql "UPDATE analytics_rules SET value_field='PRODUCT_NAME' WHERE release_version='V1' AND metric_id='paidAmount';"
         $null = Get-Data $operator "$prefix/dashboard?$dates" 503
         $null = Sql "UPDATE analytics_rules SET value_field='LINE_AMOUNT' WHERE release_version='V1' AND metric_id='paidAmount';"
-        $null = Sql "INSERT INTO analytics_releases (version) VALUES ('MET-V2'); INSERT INTO analytics_rules SELECT 'MET-V2',metric_id,label,event_type,'ORDER_CREATED_AT',value_field,aggregation,operation,left_metric,right_metric FROM analytics_rules WHERE release_version='V1'; UPDATE analytics_active_release SET release_version='MET-V2' WHERE singleton_id=1;"
+        $null = Sql "INSERT INTO analytics_releases (version) VALUES ('MET-V2'); INSERT INTO analytics_rules (release_version,metric_id,label,event_type,time_field,value_field,aggregation,operation,left_metric,right_metric) SELECT 'MET-V2',metric_id,label,event_type,'ORDER_CREATED_AT',value_field,aggregation,operation,left_metric,right_metric FROM analytics_rules WHERE release_version='V1'; UPDATE analytics_active_release SET release_version='MET-V2' WHERE singleton_id=1;"
         $versioned = Get-Data $operator "$prefix/dashboard?$dates&compare=true"
         Assert-Value $versioned.ruleVersion 'MET-V2' 'New query selects active version'
         Assert-Value $versioned.comparison.ruleVersion 'MET-V2' 'Comparison same active version'

@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.Arrays;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -40,7 +41,17 @@ public class AnalyticsRules {
     }
 
     private void validateFields(AnalyticsRulePO rule) {
+        if (!"ORDER_ITEMS".equals(rule.getDataset()) || rule.getDimensions() == null) {
+            throw AnalyticsFailure.unavailable("指标 " + rule.getMetricId() + " 的数据集或维度未获准。");
+        }
+        Set<String> dimensions = new HashSet<>(Arrays.asList(rule.getDimensions().split(",")));
+        if (dimensions.isEmpty() || !Set.of("DAY", "SKU", "CATEGORY").containsAll(dimensions)) {
+            throw AnalyticsFailure.unavailable("指标 " + rule.getMetricId() + " 的统计粒度不兼容。");
+        }
         if (rule.getOperation() != null) {
+            if (rule.getSkuFilter() != null || rule.getCategoryFilter() != null) {
+                throw AnalyticsFailure.unavailable("组合指标 " + rule.getMetricId() + " 的固定过滤须配置在基础依赖指标。");
+            }
             if (!OPERATIONS.contains(rule.getOperation())) {
                 throw AnalyticsFailure.unavailable("组合指标操作未获准。");
             }
@@ -52,14 +63,15 @@ public class AnalyticsRules {
         boolean validAggregation = rule.getAggregation() != null && AGGREGATIONS.contains(rule.getAggregation());
         boolean invalidSum = "SUM".equals(rule.getAggregation()) && "ORDER_ID".equals(rule.getValueField());
         if (!validEvent || !validTime || !validValue || !validAggregation || invalidSum) {
-            throw AnalyticsFailure.unavailable("指标 " + rule.getMetricId() + " 的字段或聚合类型未获准。");
+            throw AnalyticsFailure.unavailable("指标 " + rule.getMetricId() + " 的字段 " + rule.getValueField()
+                    + "、时间字段 " + rule.getTimeField() + " 或聚合 " + rule.getAggregation() + " 未获准。");
         }
     }
 
     private void checkDependencies(String id, Map<String, AnalyticsRulePO> rules, Set<String> path) {
         AnalyticsRulePO rule = rules.get(id);
         if (rule == null || path.contains(id)) {
-            throw AnalyticsFailure.unavailable("组合指标存在缺失依赖或循环依赖。");
+            throw AnalyticsFailure.unavailable("指标 " + id + " 存在缺失依赖或循环依赖。");
         }
         if (rule.getOperation() == null) {
             return;
@@ -67,6 +79,13 @@ public class AnalyticsRules {
         path.add(id);
         checkDependencies(rule.getLeftMetric(), rules, path);
         checkDependencies(rule.getRightMetric(), rules, path);
+        Set<String> dimensions = Set.copyOf(Arrays.asList(rule.getDimensions().split(",")));
+        AnalyticsRulePO left = rules.get(rule.getLeftMetric());
+        AnalyticsRulePO right = rules.get(rule.getRightMetric());
+        if (!Arrays.asList(left.getDimensions().split(",")).containsAll(dimensions)
+                || !Arrays.asList(right.getDimensions().split(",")).containsAll(dimensions)) {
+            throw AnalyticsFailure.unavailable("指标 " + id + " 的依赖维度不兼容。");
+        }
         path.remove(id);
     }
 }

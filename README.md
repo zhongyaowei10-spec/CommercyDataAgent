@@ -42,6 +42,10 @@ docker compose -p commerce-demo up -d --build --wait
 
 后台登录后选择「经营看板」，可按日期、商品和成交品类查询实付金额、支付订单数、销量及退款金额。支持日趋势、商品和品类排行、上周同期比较与交易明细。页面展示本轮规则版本，下钻沿用本轮起止时刻及规则版本。
 
+管理员可进入「知识与规则」，维护指标释义、业务别名、问法库和数据库字段口径，编辑指标规则并对比试算，提交候选索引、查看失败原因和重试。候选达到 `INDEXED` 后可检索验证；生效版本切换由第 6.1 组实现。
+
+构建候选前，将根目录 `.env.example` 复制为 `.env`，填写 `COMMERCE_EMBEDDING_ENDPOINT`（完整的 OpenAI 兼容 embeddings 接口地址）、`COMMERCE_EMBEDDING_API_KEY`、`COMMERCE_EMBEDDING_MODEL` 和匹配模型的 `COMMERCE_EMBEDDING_DIMENSIONS`。启动后配置生效。缺少配置会使构建明确失败，商城与当前看板仍可使用。模型和维度随候选冻结，变更后应创建新候选。
+
 演示用户为 `customer-a`、`customer-b`、`operator-a`、`operator-b`、`admin`，密码均为 `CommerceDemo123!`。账户与种子订单仅由 `demo` 配置初始化。用顾客 A 登录后可读取 `/api/customer/orders/DEMO-ORDER-A`。两个后台角色可通过各自授权的访问接口验证权限。
 
 ## 验证
@@ -62,6 +66,20 @@ pnpm --dir frontend exec playwright test tests/browser/analytics.spec.cjs --work
 ```
 
 可通过不同的 Compose 项目名和端口初始化一组全新的演示数据。
+
+知识配置与索引验收使用真实 MySQL、Milvus 和显式测试 Embedding。以下脚本会停启指定测试项目的 Milvus，验证失败重试；使用独立项目运行。
+
+```powershell
+$env:COMMERCE_PORT = '18088'
+$env:COMMERCE_PROFILE = 'demo,knowledge-index-test'
+docker compose -p commerce-dataagent-task4-test up -d --build --wait
+pwsh -NoProfile -File tests/knowledge-smoke.ps1 -ProjectName commerce-dataagent-task4-test
+$env:COMMERCE_TEST_URL = 'http://127.0.0.1:18088'
+$env:COMMERCE_TEST_PROJECT = 'commerce-dataagent-task4-test'
+pnpm --dir frontend exec playwright test tests/browser/knowledge.spec.cjs --workers=1
+```
+
+`knowledge-index-test` 使用确定性的测试向量，只用于验证索引协议、版本过滤与恢复。默认配置使用远程 Embedding；真实模型的中文语义召回和 Graph 多轮问数在第 5 组验收。
 
 ```powershell
 $env:COMMERCE_PORT = '18082'

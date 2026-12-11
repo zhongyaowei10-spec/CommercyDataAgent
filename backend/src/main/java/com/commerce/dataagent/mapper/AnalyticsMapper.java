@@ -36,6 +36,8 @@ public interface AnalyticsMapper {
             """ + TIME + " &gt;= #{range.start} AND " + TIME + " &lt; #{range.end} " + """
             <if test="query.skuId != null">AND i.sku_id = #{query.skuId}</if>
             <if test="query.categoryId != null">AND i.category_id = #{query.categoryId}</if>
+            <if test="rule.skuFilter != null">AND i.sku_id = #{rule.skuFilter}</if>
+            <if test="rule.categoryFilter != null">AND i.category_id = #{rule.categoryFilter}</if>
             """;
     String KEY = """
             <choose>
@@ -55,8 +57,16 @@ public interface AnalyticsMapper {
     boolean releaseExists(@Param("version") String version);
 
     @Select("""
+            SELECT EXISTS(SELECT 1 FROM analytics_releases r
+                WHERE r.version=#{version} AND (r.activated_at IS NOT NULL OR
+                    r.version=(SELECT release_version FROM analytics_active_release WHERE singleton_id=1)))
+            """)
+    boolean releaseReadable(@Param("version") String version);
+
+    @Select("""
             SELECT metric_id AS metricId, label, event_type AS eventType, time_field AS timeField,
-                   value_field AS valueField, aggregation, operation, left_metric AS leftMetric, right_metric AS rightMetric
+                   value_field AS valueField, aggregation, operation, left_metric AS leftMetric, right_metric AS rightMetric,
+                   dataset, dimensions, sku_filter AS skuFilter, category_filter AS categoryFilter
             FROM analytics_rules WHERE release_version = #{version} ORDER BY metric_id
             """)
     List<AnalyticsRulePO> rules(@Param("version") String version);

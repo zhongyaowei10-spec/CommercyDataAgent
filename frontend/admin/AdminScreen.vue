@@ -2,8 +2,10 @@
 import { defineAsyncComponent, ref } from 'vue';
 import FulfillmentScreen from './FulfillmentScreen.vue';
 const AnalyticsScreen = defineAsyncComponent(() => import('./AnalyticsScreen.vue'));
+const KnowledgeScreen = defineAsyncComponent(() => import('./KnowledgeScreen.vue'));
 
-const active = ref<'fulfillment' | 'analytics'>('fulfillment');
+defineProps<{ role: string }>();
+const active = ref<'fulfillment' | 'analytics' | 'knowledge'>('fulfillment');
 </script>
 
 <template>
@@ -12,9 +14,12 @@ const active = ref<'fulfillment' | 'analytics'>('fulfillment');
       @click="active = 'fulfillment'">订单履约</button>
     <button type="button" :aria-current="active === 'analytics' ? 'page' : undefined"
       @click="active = 'analytics'">经营看板</button>
+    <button v-if="role === 'ADMIN'" type="button" :aria-current="active === 'knowledge' ? 'page' : undefined"
+      @click="active = 'knowledge'">知识与规则</button>
   </nav>
   <FulfillmentScreen v-if="active === 'fulfillment'" />
-  <AnalyticsScreen v-else />
+  <AnalyticsScreen v-else-if="active === 'analytics'" />
+  <KnowledgeScreen v-else-if="role === 'ADMIN'" />
 </template>
 
 <style scoped>

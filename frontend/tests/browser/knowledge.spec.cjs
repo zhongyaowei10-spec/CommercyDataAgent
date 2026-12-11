@@ -1,0 +1,55 @@
+const { test, expect } = require('@playwright/test');
+const base = process.env.COMMERCE_TEST_URL ?? 'http://127.0.0.1:18088';
+test.use({ channel: process.env.COMMERCE_BROWSER_CHANNEL || undefined });
+
+async function login(page, username) {
+  await page.goto(base + '/admin/');
+  await page.getByLabel('用户名').fill(username);
+  await page.getByLabel('密码').fill('CommerceDemo123!');
+  await page.getByRole('button', { name: '登录', exact: true }).click();
+}
+
+test('管理员维护知识与规则、试算并查看候选索引', async ({ page }) => {
+  await login(page, 'admin');
+  await page.getByRole('button', { name: '知识与规则', exact: true }).click();
+  await page.getByRole('button', { name: '新建草稿', exact: true }).click();
+  const tag = '浏览器口径-' + Date.now();
+  await page.getByLabel('知识标题').fill(tag);
+  await page.getByLabel('知识正文').fill('按支付成功时间统计成交明细金额。');
+  await page.getByLabel('知识目标').selectOption('paidAmount');
+  await page.getByRole('button', { name: '保存知识', exact: true }).click();
+  await expect(page.getByRole('region', { name: '知识条目' })).toContainText(tag);
+  await page.getByRole('combobox', { name: /^知识类型/ }).selectOption('FIELD_DEFINITION');
+  await page.getByLabel('知识标题').fill(tag + '-字段');
+  await page.getByLabel('知识正文').fill('原主分类来自成交快照。');
+  await page.getByLabel('知识目标').selectOption('LINE_AMOUNT');
+  await page.getByRole('button', { name: '保存知识', exact: true }).click();
+  await page.getByRole('region', { name: '知识条目' }).getByRole('button', { name: new RegExp(tag + '-字段') }).click();
+  await expect(page.getByLabel('知识目标')).toHaveValue('LINE_AMOUNT');
+  await page.getByLabel('固定商品标识（可空）').fill('1');
+  await page.getByRole('button', { name: '保存指标规则', exact: true }).click();
+  await page.getByRole('button', { name: '新增指标', exact: true }).click();
+  await expect(page.getByLabel('固定商品标识（可空）')).toHaveValue('');
+  await page.getByLabel('选择指标').selectOption('paidAmount');
+  await page.getByLabel('统计时间字段').selectOption('ORDER_CREATED_AT');
+  await page.getByRole('button', { name: '保存指标规则', exact: true }).click();
+  await page.getByRole('button', { name: '校验规则', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('规则校验通过');
+  await page.getByLabel('试算开始日期').fill('2026-12-09');
+  await page.getByLabel('试算结束日期').fill('2026-12-10');
+  await page.getByRole('button', { name: '对比试算', exact: true }).click();
+  await expect(page.getByRole('region', { name: '试算结果' })).toContainText('当前规则');
+  await expect(page.getByRole('region', { name: '试算结果' })).toContainText('草稿规则');
+  await page.getByRole('button', { name: '构建候选索引', exact: true }).click();
+  await expect(page.getByRole('region', { name: '候选构建' })).toContainText('索引就绪', { timeout: 90000 });
+  await page.reload();
+  await page.getByRole('button', { name: '知识与规则', exact: true }).click();
+  await page.getByRole('button', { name: /打开草稿/ }).first().click();
+  await expect(page.getByRole('region', { name: '知识条目' })).toContainText(tag);
+});
+
+test('运营后台隐藏知识维护入口', async ({ page }) => {
+  await login(page, 'operator-a');
+  await expect(page.getByRole('button', { name: '经营看板', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '知识与规则', exact: true })).toHaveCount(0);
+});

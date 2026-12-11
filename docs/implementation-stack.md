@@ -1,6 +1,6 @@
 # CommerceDataAgent 实现技术栈
 
-版本 v1.3 · 2026-12-10
+版本 v1.4 · 2026-12-11
 
 CommerceDataAgent 是从零构建的单商家实物商城。商城、经营分析与经营问数 Agent 部署为 **一个 Spring Boot 应用**，使用 MySQL 保存业务数据与发布版本，由 Milvus 存储经营知识向量。顾客端和管理端分别构建，首版随该应用同源部署。功能范围见[产品需求文档](product-requirements.md)。
 
@@ -51,7 +51,9 @@ Spring AI Alibaba 2.0.3.0 的发布基线为 Spring Boot 4.1.3 和 Spring AI 2.0
 
 ## 6. Milvus 与知识发布
 
-采用 **Milvus 2.6.x Standalone** 存储知识向量，通过 Spring AI 2.0.3 的 `org.springframework.ai:spring-ai-starter-vector-store-milvus` 接入。该 Spring AI 版本使用 Milvus Java SDK **2.6.21**。服务端补丁版本和向量维度分别在联调、选定 Embedding 模型后锁定。 [Spring AI Milvus 接入](https://docs.spring.io/spring-ai/reference/api/vectordbs/milvus.html) · [Spring AI 2.0.3 依赖版本](https://github.com/spring-projects/spring-ai/blob/v2.0.3/pom.xml#L254)
+采用 **Milvus 2.6.23 Standalone** 存储知识向量，通过 **`org.springframework.ai:spring-ai-milvus-store:2.0.3`** 手动配置接入，Milvus Java SDK 为 **2.6.21**。Spring AI Store 负责检索；构建使用 SDK 对稳定文档 ID 执行 upsert，避免重复提交或失败重试产生重复向量。集合按模型标识及维度隔离，模型标识包含服务端点摘要，凭据不进入快照。 [Spring AI Milvus 接入](https://docs.spring.io/spring-ai/reference/api/vectordbs/milvus.html) · [Spring AI 2.0.3 依赖版本](https://github.com/spring-projects/spring-ai/blob/v2.0.3/pom.xml#L254)
+
+第 4 组通过配置的 OpenAI 兼容 Embedding 接口生成向量，使用连接和读取超时。候选构建在 MySQL 持久化为 QUEUED、BUILDING、INDEXED 或 FAILED，工作器通过租约和令牌恢复任务；候选不允许通过普通看板接口读取。根目录 `.env.example` 列出端点、模型、密钥和维度配置。集成测试显式启用 `knowledge-index-test`，使用确定性向量连接真实 Milvus；真实模型中文语义召回在第 5.4 组验收。
 
 - **检索数据**。精确别名从 MySQL 的发布快照读取。Milvus 保存向量及条目 ID、知识类型、发布版本和 Embedding 模型标识，检索按本轮发布版本及允许的知识类型过滤。向量记录限定为已配置的经营知识，业务订单和顾客隐私字段由服务端交易数据接口管理。
 - **发布构建**。提交发布时在 MySQL 固定候选规则与知识快照和构建状态。后台任务按版本写入 Milvus，验证指定版本的可检索结果，并验证代表性问法和新旧口径对账。失败记录原因，重试沿用候选版本及稳定条目标识。

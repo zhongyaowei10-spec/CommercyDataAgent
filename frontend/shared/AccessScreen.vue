@@ -63,7 +63,7 @@ async function signOut() {
           {{ current.role === 'ADMIN' ? '可以处理履约、使用经营问数及管理知识发布。' : '可以处理履约和使用经营问数。' }}
         </p>
         <button type="button" :disabled="pending" @click="signOut">退出登录</button>
-        <slot v-if="allowed"></slot>
+        <slot v-if="allowed" :session="current"></slot>
       </template>
 
       <form v-else @submit.prevent="signIn">

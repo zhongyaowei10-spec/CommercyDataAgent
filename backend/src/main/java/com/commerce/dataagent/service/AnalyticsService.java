@@ -60,8 +60,21 @@ public class AnalyticsService {
         return dashboard(query, timeRanges.resolve(query), version);
     }
 
+    @Transactional(readOnly = true)
+    public AnalyticsDashboardVO previewRules(AnalyticsQuery query, List<AnalyticsRulePO> rules, String draftLabel) {
+        KnowledgePermissions.requireAdmin();
+        validateFilters(query);
+        Map<String, AnalyticsRulePO> validated = ruleValidator.validate(rules);
+        return dashboard(query, timeRanges.resolve(query), draftLabel, validated);
+    }
+
     private AnalyticsDashboardVO dashboard(AnalyticsQuery query, AnalyticsRange range, String version) {
         Map<String, AnalyticsRulePO> rules = ruleValidator.validate(mapper.rules(version));
+        return dashboard(query, range, version, rules);
+    }
+
+    private AnalyticsDashboardVO dashboard(AnalyticsQuery query, AnalyticsRange range, String version,
+                                           Map<String, AnalyticsRulePO> rules) {
         Map<String, BigDecimal> totals = totals(query, range, rules);
 
         AnalyticsDashboardVO result = new AnalyticsDashboardVO();
@@ -103,6 +116,7 @@ public class AnalyticsService {
         if (rule == null || rule.getOperation() != null) {
             throw AnalyticsFailure.invalid("请选择已定义的基础指标查看交易明细。");
         }
+        validateRuleFilters(rule, query);
         List<AnalyticsDetailPO> rows = mapper.details(rule, range, query, query.getLimit() + 1);
         List<AnalyticsDetailVO> items = new ArrayList<>();
         int count = Math.min(query.getLimit(), rows.size());
@@ -152,6 +166,9 @@ public class AnalyticsService {
         if (version == null || version.length() > 40 || !mapper.releaseExists(version)) {
             throw AnalyticsFailure.invalid("经营规则版本不存在，请刷新查询。");
         }
+        if (!mapper.releaseReadable(version)) {
+            throw new AccessDeniedException("候选规则尚未激活，只能在管理员草稿试算中使用。");
+        }
     }
 
     private Map<String, BigDecimal> totals(AnalyticsQuery query, AnalyticsRange range,
@@ -176,6 +193,10 @@ public class AnalyticsService {
             return cache.get(id);
         }
         AnalyticsRulePO rule = rules.get(id);
+        validateRuleFilters(rule, query);
+        if (!"TOTAL".equals(group) && !java.util.Arrays.asList(rule.getDimensions().split(",")).contains(group)) {
+            return new ArrayList<>();
+        }
         List<AnalyticsBucketVO> result;
         if (rule.getOperation() == null) {
             List<AnalyticsBucketPO> rows = mapper.aggregate(rule, range, query, group);
@@ -277,6 +298,14 @@ public class AnalyticsService {
                 || query.getOffset() < 0 || query.getOffset() > 10000;
         if (invalidSku || invalidCategory || invalidPage) {
             throw AnalyticsFailure.invalid("商品或品类标识须为正数，每页 1 至 100 条，起点不超过 10000。");
+        }
+    }
+
+    private void validateRuleFilters(AnalyticsRulePO rule, AnalyticsQuery query) {
+        List<String> dimensions = java.util.Arrays.asList(rule.getDimensions().split(","));
+        if ((query.getSkuId() != null && !dimensions.contains("SKU"))
+                || (query.getCategoryId() != null && !dimensions.contains("CATEGORY"))) {
+            throw AnalyticsFailure.invalid("指标 " + rule.getMetricId() + " 不支持所选商品或品类筛选。");
         }
     }
 
