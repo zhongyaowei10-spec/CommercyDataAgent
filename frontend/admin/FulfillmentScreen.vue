@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import OrderInfo from '../shared/OrderInfo.vue';
-import { getTrade, postTrade, statusText, TradeError, yuan, type OrderDetail, type OrderSummary } from '../shared/trade-client';
+import { getTrade, postTrade, statusText, TradeError, yuan, type OrderDetail, type OrderStatus, type OrderSummary } from '../shared/trade-client';
 
 const ordersPath = '/api/admin/fulfillment/orders';
 const orders = ref<OrderSummary[]>([]);
@@ -16,6 +16,14 @@ const visibleOrders = computed(() => orders.value.filter(
   order => order.orderNumber.toLowerCase().includes(query.value.toLowerCase()),
 ));
 const pendingRefund = computed(() => detail.value?.refunds.find(refund => refund.status === 'REQUESTED'));
+const shipmentCount = computed(() => orders.value.filter(order => order.status === 'PENDING_SHIPMENT').length);
+const refundCount = computed(() => orders.value.filter(order => order.status === 'REFUND_REQUESTED').length);
+const when = new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' });
+const tones: Record<OrderStatus, 'ok' | 'warn' | 'err' | 'info'> = {
+  PENDING_PAYMENT: 'warn', PENDING_SHIPMENT: 'warn', SHIPPED: 'info', COMPLETED: 'ok',
+  REFUND_REQUESTED: 'warn', REFUND_APPROVED: 'info', REFUNDED: 'err', CLOSED: 'info',
+};
+const time = (value: string | null) => value ? when.format(new Date(value)) : '—';
 
 async function refresh() {
   orders.value = await getTrade<OrderSummary[]>(ordersPath);
@@ -72,61 +80,104 @@ function review(approved: boolean) {
 </script>
 
 <template>
-  <div class="fulfillment">
-    <section aria-labelledby="fulfillment-heading">
-      <div class="heading">
-        <h2 id="fulfillment-heading">履约订单</h2>
-        <button type="button" :disabled="pending" @click="run(refresh)">刷新订单</button>
+  <div class="page">
+    <header class="page-head">
+      <div>
+        <h2>订单履约</h2>
+        <p class="sub">待发货 {{ shipmentCount }} 笔 · 退款待审核 {{ refundCount }} 笔 · 共 {{ orders.length }} 笔订单</p>
       </div>
-      <label>按订单号查找 <input v-model.trim="query" type="search"></label>
-      <p v-if="!pending && !visibleOrders.length">暂无匹配订单。</p>
-      <ul class="order-list">
-        <li v-for="order in visibleOrders" :key="order.orderNumber">
-          <button type="button" :disabled="pending" @click="openOrder(order.orderNumber)">
-            <span>{{ order.orderNumber }}</span>
-            <span>{{ statusText[order.status] }} · {{ yuan(order.totalAmount) }}</span>
-          </button>
-        </li>
-      </ul>
-    </section>
-    <section v-if="detail" aria-labelledby="fulfillment-detail-heading">
-      <h2 id="fulfillment-detail-heading">履约详情</h2>
-      <OrderInfo :order="detail" />
-      <form v-if="detail.status === 'PENDING_SHIPMENT'"
-        @submit.prevent="updateOrder(detail.orderNumber, 'ship', { carrier, trackingNumber })">
-        <label>承运商 <input v-model.trim="carrier" maxlength="80" required></label>
-        <label>运单号 <input v-model.trim="trackingNumber" maxlength="80" required></label>
-        <button :disabled="pending" type="submit">确认发货</button>
-      </form>
-      <div v-else-if="pendingRefund" class="review">
-        <label>审核说明 <input v-model.trim="reviewReason" maxlength="500"></label>
-        <div class="review-actions">
-          <button type="button" :disabled="pending"
-            @click="review(true)">
-            批准退款
-          </button>
-          <button type="button" :disabled="pending || !reviewReason"
-            @click="review(false)">
-            驳回退款
-          </button>
-        </div>
+      <div class="head-actions">
+        <button type="button" class="ghost" :disabled="pending" @click="run(refresh)">刷新订单</button>
       </div>
-      <button v-else-if="detail.status === 'REFUND_APPROVED'" type="button" :disabled="pending"
-        @click="updateOrder(detail.orderNumber, 'refund')">模拟退款</button>
-    </section>
+    </header>
+
     <p v-if="error" class="error" role="alert">{{ error }}</p>
+
+    <div class="grid">
+      <section class="panel" aria-label="履约订单">
+        <div class="panel-head">
+          <h3>待处理订单</h3>
+          <label class="search">按订单号查找 <input v-model.trim="query" type="search" placeholder="输入订单号"></label>
+        </div>
+        <p v-if="!pending && !visibleOrders.length" class="hint">暂无匹配订单。</p>
+        <div v-if="visibleOrders.length" class="table-scroll">
+        <table>
+          <thead>
+            <tr><th>订单号</th><th>状态</th><th class="right">金额</th><th class="right">下单时间</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="order in visibleOrders" :key="order.orderNumber" :class="{ on: detail?.orderNumber === order.orderNumber }">
+              <td><button type="button" class="order-no" :disabled="pending" @click="openOrder(order.orderNumber)">{{ order.orderNumber }}</button></td>
+              <td><span class="pill" :class="tones[order.status]">{{ statusText[order.status] }}</span></td>
+              <td class="right num">{{ yuan(order.totalAmount) }}</td>
+              <td class="right muted num">{{ time(order.createdAt) }}</td>
+            </tr>
+          </tbody>
+        </table>
+        </div>
+      </section>
+
+      <section class="panel detail" aria-label="履约详情">
+        <div class="panel-head">
+          <h3>履约详情</h3>
+          <span v-if="detail" class="pill" :class="tones[detail.status]">{{ statusText[detail.status] }}</span>
+        </div>
+        <template v-if="detail">
+          <OrderInfo :order="detail" />
+          <form v-if="detail.status === 'PENDING_SHIPMENT'" class="action-form"
+            @submit.prevent="updateOrder(detail.orderNumber, 'ship', { carrier, trackingNumber })">
+            <label>承运商 <input v-model.trim="carrier" maxlength="80" required></label>
+            <label>运单号 <input v-model.trim="trackingNumber" maxlength="80" required></label>
+            <button :disabled="pending" type="submit" class="primary">确认发货</button>
+          </form>
+          <div v-else-if="pendingRefund" class="review">
+            <label>审核说明 <input v-model.trim="reviewReason" maxlength="500"></label>
+            <div class="review-actions">
+              <button type="button" class="primary" :disabled="pending" @click="review(true)">批准退款</button>
+              <button type="button" class="ghost" :disabled="pending || !reviewReason" @click="review(false)">驳回退款</button>
+            </div>
+          </div>
+          <button v-else-if="detail.status === 'REFUND_APPROVED'" type="button" class="primary" :disabled="pending"
+            @click="updateOrder(detail.orderNumber, 'refund')">模拟退款</button>
+        </template>
+        <p v-else class="hint placeholder">从左侧选择一笔订单查看处理详情。</p>
+      </section>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.fulfillment { display: grid; gap: 1.5rem; margin-top: 1.75rem; }
-.fulfillment > section { min-width: 0; }
-.heading { display: flex; align-items: center; justify-content: space-between; gap: .65rem; }
-.order-list { display: grid; gap: .5rem; list-style: none; padding: 0; }
-.order-list button { display: grid; gap: .35rem; width: 100%; text-align: left; overflow-wrap: anywhere;
-  color: #202b2b; background: #edf2f6; }
-.review { display: grid; gap: 1rem; }
-.review-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
-.error { grid-column: 1 / -1; }
-@media (min-width: 52rem) { .fulfillment { grid-template-columns: 1fr 1fr; } }
+.page { display: flex; flex-direction: column; gap: 16px; padding-bottom: 24px; }
+.page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.page-head h2 { margin: 0; font-size: 22px; }
+.sub { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
+.grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(320px, 1fr); gap: 14px; align-items: start; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 16px; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.panel-head h3 { margin: 0; font-size: 14px; }
+.search { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+.search input { height: 32px; width: 170px; padding: 0 10px; font-size: 12px; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+table { width: 100%; border-collapse: collapse; }
+.table-scroll { max-height: calc(100vh - 268px); overflow-y: auto; scrollbar-width: thin; }
+.table-scroll th { position: sticky; top: 0; z-index: 1; background: var(--surface); }
+th { padding: 8px 10px; font-size: 12px; font-weight: 500; color: var(--muted); text-align: left; border-bottom: 1px solid var(--line); }
+td { padding: 10px; font-size: 13px; border-bottom: 1px solid var(--line); }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr.on td { background: var(--accent-soft); }
+.right { text-align: right; }
+.order-no { padding: 0; font-size: 12.5px; color: var(--accent); background: none; border: 0; text-align: left; }
+.ghost { height: 34px; padding: 0 14px; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.primary { height: 34px; padding: 0 16px; font-size: 13px; color: var(--accent-ink); background: var(--accent); border: 0; border-radius: var(--radius-sm); }
+.primary:disabled, .ghost:disabled { opacity: .5; }
+.action-form, .review { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.action-form label, .review label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); }
+.action-form input, .review input { height: 34px; padding: 0 10px; font-size: 13px; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.action-form button { align-self: flex-start; }
+.review-actions { display: flex; gap: 8px; }
+.hint { margin: 0; color: var(--muted); font-size: 12px; }
+.placeholder { padding: 24px 0; text-align: center; }
+.error { margin: 0; padding: 10px 12px; color: var(--err); background: color-mix(in srgb, var(--err) 8%, #fff); border-radius: var(--radius-sm); font-size: 13px; }
+@media (max-width: 1100px) { .grid { grid-template-columns: 1fr; } }
 </style>
