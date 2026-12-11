@@ -1,0 +1,72 @@
+package com.commerce.dataagent.service;
+
+import com.commerce.dataagent.domain.po.AnalyticsRulePO;
+import com.commerce.dataagent.exception.AnalyticsFailure;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.stereotype.Component;
+
+@Component
+public class AnalyticsRules {
+    private static final Set<String> TIMES = Set.of("EVENT_OCCURRED_AT", "ORDER_CREATED_AT");
+    private static final Set<String> VALUES = Set.of("LINE_AMOUNT", "QUANTITY", "ORDER_ID");
+    private static final Set<String> AGGREGATIONS = Set.of("SUM", "COUNT", "COUNT_DISTINCT");
+    private static final Set<String> OPERATIONS = Set.of("ADD", "SUBTRACT", "RATIO");
+
+    public Map<String, AnalyticsRulePO> validate(List<AnalyticsRulePO> rules) {
+        if (rules.isEmpty() || rules.size() > 32) {
+            throw AnalyticsFailure.unavailable("经营规则缺失或超出上限，请管理员检查当前发布版本。");
+        }
+        Map<String, AnalyticsRulePO> indexed = new LinkedHashMap<>();
+        for (AnalyticsRulePO rule : rules) {
+            if (rule.getMetricId() == null || indexed.containsKey(rule.getMetricId())) {
+                throw AnalyticsFailure.unavailable("指标标识缺失或重复。");
+            }
+            indexed.put(rule.getMetricId(), rule);
+            validateFields(rule);
+        }
+        for (String id : indexed.keySet()) {
+            checkDependencies(id, indexed, new HashSet<>());
+        }
+        for (String id : List.of("paidAmount", "paidOrders", "quantity", "refundAmount")) {
+            if (!indexed.containsKey(id)) {
+                throw AnalyticsFailure.unavailable("当前版本缺少基础指标 " + id);
+            }
+        }
+        return indexed;
+    }
+
+    private void validateFields(AnalyticsRulePO rule) {
+        if (rule.getOperation() != null) {
+            if (!OPERATIONS.contains(rule.getOperation())) {
+                throw AnalyticsFailure.unavailable("组合指标操作未获准。");
+            }
+            return;
+        }
+        boolean validEvent = "PAYMENT".equals(rule.getEventType()) || "REFUND".equals(rule.getEventType());
+        boolean validTime = rule.getTimeField() != null && TIMES.contains(rule.getTimeField());
+        boolean validValue = rule.getValueField() != null && VALUES.contains(rule.getValueField());
+        boolean validAggregation = rule.getAggregation() != null && AGGREGATIONS.contains(rule.getAggregation());
+        boolean invalidSum = "SUM".equals(rule.getAggregation()) && "ORDER_ID".equals(rule.getValueField());
+        if (!validEvent || !validTime || !validValue || !validAggregation || invalidSum) {
+            throw AnalyticsFailure.unavailable("指标 " + rule.getMetricId() + " 的字段或聚合类型未获准。");
+        }
+    }
+
+    private void checkDependencies(String id, Map<String, AnalyticsRulePO> rules, Set<String> path) {
+        AnalyticsRulePO rule = rules.get(id);
+        if (rule == null || path.contains(id)) {
+            throw AnalyticsFailure.unavailable("组合指标存在缺失依赖或循环依赖。");
+        }
+        if (rule.getOperation() == null) {
+            return;
+        }
+        path.add(id);
+        checkDependencies(rule.getLeftMetric(), rules, path);
+        checkDependencies(rule.getRightMetric(), rules, path);
+        path.remove(id);
+    }
+}
