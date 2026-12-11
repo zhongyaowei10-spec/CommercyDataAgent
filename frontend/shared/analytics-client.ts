@@ -1,4 +1,4 @@
-import { getTrade } from './trade-client';
+import { getTrade, type TradeClient } from './trade-client';
 
 export type AnalyticsFilters = {
   startDate?: string; endDate?: string; period?: 'RECENT_7_DAYS' | 'THIS_WEEK';
@@ -28,12 +28,15 @@ export function analyticsParameters(filters: AnalyticsFilters, extra: Record<str
   return params.toString();
 }
 
-export function dashboard(filters: AnalyticsFilters) {
-  return getTrade<Dashboard>('/api/admin/analytics/dashboard?' + analyticsParameters(filters));
+export function createAnalyticsClient(client: Pick<TradeClient, 'getTrade'>) {
+  return {
+    dashboard: (filters: AnalyticsFilters) => client.getTrade<Dashboard>(
+      '/api/admin/analytics/dashboard?' + analyticsParameters(filters)),
+    details: (filters: AnalyticsFilters, metric: string, offset = 0) => client.getTrade<Details>(
+      '/api/admin/analytics/details?' + analyticsParameters(filters, { metric, offset: String(offset), limit: '20' })),
+  };
 }
 
-export function details(filters: AnalyticsFilters, metric: string, offset = 0) {
-  return getTrade<Details>('/api/admin/analytics/details?' + analyticsParameters(filters, {
-    metric, offset: String(offset), limit: '20',
-  }));
-}
+const defaultClient = createAnalyticsClient({ getTrade });
+export const dashboard = defaultClient.dashboard;
+export const details = defaultClient.details;

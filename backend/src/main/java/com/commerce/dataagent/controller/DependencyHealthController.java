@@ -2,7 +2,7 @@ package com.commerce.dataagent.controller;
 
 import com.commerce.dataagent.domain.dto.DependencyStatus;
 import com.commerce.dataagent.domain.vo.DependencyHealthVO;
-import com.commerce.dataagent.service.DependencyHealthService;
+import com.commerce.dataagent.service.health.DependencyHealthService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;

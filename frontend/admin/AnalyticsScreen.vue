@@ -1,16 +1,29 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { ElTable, ElTableColumn } from 'element-plus';
 import 'element-plus/es/components/table/style/css';
 import 'element-plus/es/components/table-column/style/css';
 import AnalyticsChart from './AnalyticsChart.vue';
-import { dashboard, details, type AnalyticsFilters, type Dashboard, type Details, type Options } from '../shared/analytics-client';
-import { getTrade, yuan } from '../shared/trade-client';
+import { createAnalyticsClient, type AnalyticsFilters, type Dashboard, type Details, type Options } from '../shared/analytics-client';
+import { yuan } from '../shared/trade-client';
+import { useWorkspaceTrade } from '../shared/workspace-session';
+import { adminHash } from './admin-navigation';
 import { dashboardConditions, type AgentConditions } from '../shared/agent-client';
 
-const emit = defineEmits<{ ask: [conditions: AgentConditions] }>();
-
+const props = defineProps<{ navigation?: { filters: AnalyticsFilters; revision: number } }>();
+const emit = defineEmits<{ applied: [filters: AnalyticsFilters]; ask: [conditions: AgentConditions] }>();
+const trade = useWorkspaceTrade();
+const { dashboard, details } = createAnalyticsClient(trade);
+const { getTrade } = trade;
 const filters = reactive({ startDate: '', endDate: '', period: 'RECENT_7_DAYS', skuId: '', categoryId: '', compare: false });
+let querySequence = 0;
+
+function restoreFilters(selected: AnalyticsFilters) {
+  Object.assign(filters, { startDate: selected.startDate ?? '', endDate: selected.endDate ?? '',
+    period: selected.startDate ? 'CUSTOM' : selected.period ?? 'RECENT_7_DAYS',
+    skuId: selected.skuId ?? '', categoryId: selected.categoryId ?? '', compare: selected.compare ?? false });
+}
+restoreFilters(props.navigation?.filters ?? {});
 const result = ref<Dashboard | null>(null);
 const detail = ref<Details | null>(null);
 const options = ref<Options>({ products: [], categories: [] });
@@ -58,10 +71,13 @@ function selectedFilters(): AnalyticsFilters {
   return selected;
 }
 
-async function query() {
-  if (pending.value) return;
+async function query(restore = false) {
+  if (pending.value && !restore) return;
+  const sequence = ++querySequence;
   pending.value = true;
   error.value = '';
+  detailPending.value = false;
+  detailError.value = '';
   detail.value = null;
   result.value = null;
   try {
@@ -69,18 +85,23 @@ async function query() {
       throw new Error('请选择完整的开始日期和结束日期。');
     }
     const selected = selectedFilters();
-    result.value = await dashboard(selected);
+    const response = await dashboard(selected);
+    if (sequence !== querySequence) return;
+    result.value = response;
     applied.value = { ...selected, ruleVersion: result.value.ruleVersion,
       rangeStart: result.value.range.start, rangeEnd: result.value.range.end };
+    emit('applied', selected);
   } catch (failure) {
+    if (sequence !== querySequence) return;
     error.value = failure instanceof Error ? failure.message : '经营数据读取失败，请重试。';
   } finally {
-    pending.value = false;
+    if (sequence === querySequence) pending.value = false;
   }
 }
 
 async function openDetails(selectedMetric = 'paidAmount', changes: AnalyticsFilters = {}, offset = 0) {
   if (pending.value || detailPending.value) return;
+  const sequence = querySequence;
   detailPending.value = true;
   detailError.value = '';
   try {
@@ -91,14 +112,17 @@ async function openDetails(selectedMetric = 'paidAmount', changes: AnalyticsFilt
       selected.rangeStart = new Date(Math.max(lower, new Date(applied.value.rangeStart).getTime())).toISOString();
       selected.rangeEnd = new Date(Math.min(upper, new Date(applied.value.rangeEnd).getTime())).toISOString();
     }
-    detail.value = await details(selected, selectedMetric, offset);
+    const response = await details(selected, selectedMetric, offset);
+    if (sequence !== querySequence) return;
+    detail.value = response;
     detailFilters.value = selected;
     metric.value = selectedMetric;
   } catch (failure) {
+    if (sequence !== querySequence) return;
     detail.value = null;
     detailError.value = failure instanceof Error ? failure.message : '明细读取失败，请重试。';
   } finally {
-    detailPending.value = false;
+    if (sequence === querySequence) detailPending.value = false;
   }
 }
 
@@ -120,6 +144,19 @@ async function loadOptions() {
 }
 
 onMounted(() => Promise.all([loadOptions(), query()]));
+watch(() => props.navigation, navigation => {
+  if (!navigation) return;
+  restoreFilters(navigation.filters);
+  if (result.value && adminHash('analytics', applied.value) === adminHash('analytics', navigation.filters)) {
+    // 即使已有匹配结果，也要使更早的在途查询失效。
+    querySequence++;
+    pending.value = false;
+    detailPending.value = false;
+    return;
+  }
+  void query(true);
+});
+onBeforeUnmount(() => { querySequence++; });
 </script>
 
 <template>
@@ -136,7 +173,7 @@ onMounted(() => Promise.all([loadOptions(), query()]));
       </div>
     </header>
 
-    <form class="filters" @submit.prevent="query">
+    <form class="filters" @submit.prevent="query()">
       <fieldset :disabled="pending || detailPending || optionsLoading">
         <legend>统计条件</legend>
         <label>统计区间

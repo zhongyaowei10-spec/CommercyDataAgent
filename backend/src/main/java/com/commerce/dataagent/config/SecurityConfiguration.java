@@ -21,7 +21,7 @@ class SecurityConfiguration {
                         .requestMatchers(HttpMethod.GET, "/api/auth/session").authenticated()
                         .requestMatchers("/api/customer/**").hasRole("CUSTOMER")
                         .requestMatchers("/api/admin/knowledge/**").hasRole("ADMIN")
-                        .requestMatchers("/api/admin/fulfillment/**", "/api/admin/analytics/**")
+                        .requestMatchers("/api/admin/fulfillment/**", "/api/admin/analytics/**", "/api/admin/agent/**")
                                 .hasAnyRole("OPERATOR", "ADMIN")
                         .anyRequest().denyAll())
                 .formLogin(login -> login

@@ -5,7 +5,7 @@ import com.commerce.dataagent.domain.vo.AnalyticsBucketVO;
 import com.commerce.dataagent.domain.vo.AnalyticsDashboardVO;
 import com.commerce.dataagent.domain.vo.AnalyticsDetailsVO;
 import com.commerce.dataagent.domain.vo.AnalyticsFieldVO;
-import com.commerce.dataagent.service.AnalyticsService;
+import com.commerce.dataagent.service.analytics.AnalyticsService;
 import java.util.List;
 import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;

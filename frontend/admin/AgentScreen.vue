@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import AnalyticsChart from './AnalyticsChart.vue';
-import { askAgent, detailConditions, listConversations, readConversation, retryAgent, startConversation,
+import { createAgentClient, detailConditions,
   type AgentConditions, type AgentTurn, type Conversation } from '../shared/agent-client';
-import { details, type Details } from '../shared/analytics-client';
+import { createAnalyticsClient, type Details } from '../shared/analytics-client';
+import { useWorkspaceTrade } from '../shared/workspace-session';
+
+const trade = useWorkspaceTrade();
+const { askAgent, listConversations, readConversation, retryAgent, startConversation } = createAgentClient(trade);
+const { details } = createAnalyticsClient(trade);
 
 const props = defineProps<{ initial?: AgentConditions | null; restore?: boolean }>();
 const conversation = ref<Conversation | null>(null);

@@ -67,10 +67,10 @@ const week = (() => {
       <div class="who">
         <span class="avatar">{{ session.username.slice(0, 1).toUpperCase() }}</span>
         <div>
-          <b>{{ session.username }}</b>
+          <b>{{ session.username }} · {{ role === 'ADMIN' ? '管理员' : '运营人员' }}</b>
           <small>{{ role === 'ADMIN' ? '管理员' : '运营' }} · {{ role }}</small>
         </div>
-        <button type="button" class="out" @click="$emit('sign-out')">退出</button>
+        <button type="button" class="out" aria-label="退出登录" @click="$emit('sign-out')">退出</button>
       </div>
     </aside>
 

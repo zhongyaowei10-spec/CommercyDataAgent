@@ -9,6 +9,8 @@ playwright-report/
 test-results/
 *.log
 tests/
+!/frontend/tests/
+!/frontend/tests/**
 
 # Local environment files
 .env

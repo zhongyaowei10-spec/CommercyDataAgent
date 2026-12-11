@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue';
 import { init, use, type EChartsType } from 'echarts/core';
 import { BarChart } from 'echarts/charts';
 import { GridComponent, TooltipComponent } from 'echarts/components';
@@ -61,6 +61,12 @@ onMounted(() => {
   draw();
 });
 watch(() => props.points, draw);
+onActivated(async () => {
+  await nextTick();
+  if (root.value) observer?.observe(root.value);
+  chart?.resize();
+});
+onDeactivated(() => observer?.disconnect());
 onBeforeUnmount(() => {
   observer?.disconnect();
   chart?.dispose();

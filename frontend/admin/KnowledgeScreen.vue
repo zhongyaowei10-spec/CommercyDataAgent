@@ -1,20 +1,26 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
-import { knowledge, type Build, type Draft, type Entry, type Preview, type Rule } from '../shared/knowledge-client';
-import { getTrade } from '../shared/trade-client';
-import { prepareActiveIndex, trialAgent, type AgentTurn } from '../shared/agent-client';
+import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, reactive, ref } from 'vue';
+import { createKnowledgeClient, type Build, type Draft, type Entry, type Preview, type Rule } from '../shared/knowledge-client';
+import { yuan } from '../shared/trade-client';
+import { useWorkspaceTrade } from '../shared/workspace-session';
+import type { AgentTurn } from '../shared/agent-client';
 const trialQuestion = ref('');
 const trialResult = ref<AgentTurn | null>(null);
 function prepareIndex() {
   return run(async () => {
-    const result = await prepareActiveIndex();
+    const result = await trade.postTrade<{ version: string; modelId: string; dimensions: number }>('/api/admin/knowledge/active-index');
     notice.value = '生效知识索引就绪：' + result.version + ' · ' + result.modelId + ' · ' + result.dimensions + ' 维';
   });
 }
 function trial() {
-  return run(async () => { trialResult.value = await trialAgent(searchVersion.value, trialQuestion.value); });
+  return run(async () => {
+    trialResult.value = await trade.postTrade<AgentTurn>('/api/admin/knowledge/builds/' + encodeURIComponent(searchVersion.value) + '/trial', { question: trialQuestion.value });
+  });
 }
 
+const trade = useWorkspaceTrade();
+const knowledge = createKnowledgeClient(trade);
+const { getTrade } = trade;
 const drafts = ref<Draft[]>([]);
 const draft = ref<Draft | null>(null);
 const builds = ref<Build[]>([]);
@@ -53,6 +59,10 @@ const checks = computed(() => {
   ];
 });
 let polling: ReturnType<typeof setInterval> | undefined;
+let pollingGeneration = 0;
+let pollingPending = false;
+let active = false;
+let activatedOnce = false;
 
 function blankEntry(): Entry {
   return { knowledgeType: 'METRIC_DEFINITION', title: '', body: '', targetId: 'paidAmount', expectedIntent: 'QUERY', enabled: true };
@@ -178,13 +188,42 @@ onMounted(() => {
     fields.value = await getTrade('/api/admin/analytics/fields');
     await refreshLists();
   });
-  polling = setInterval(async () => {
-    if (pending.value || !builds.value.some(item => item.status === 'QUEUED' || item.status === 'BUILDING')) return;
-    try { builds.value = await knowledge.builds(); }
-    catch (failure) { error.value = failure instanceof Error ? failure.message : '构建状态读取失败，请刷新。'; }
+});
+
+async function refreshBuilds() {
+  if (!active || pending.value || pollingPending) return;
+  const generation = pollingGeneration;
+  pollingPending = true;
+  try {
+    const response = await knowledge.builds();
+    if (active && generation === pollingGeneration) builds.value = response;
+  } catch (failure) {
+    if (active && generation === pollingGeneration) {
+      error.value = failure instanceof Error ? failure.message : '构建状态读取失败，请刷新。';
+    }
+  } finally {
+    if (generation === pollingGeneration) pollingPending = false;
+  }
+}
+
+function stopPolling() {
+  active = false;
+  pollingGeneration++;
+  pollingPending = false;
+  clearInterval(polling);
+  polling = undefined;
+}
+
+onActivated(() => {
+  active = true;
+  if (activatedOnce) void refreshBuilds();
+  activatedOnce = true;
+  polling = setInterval(() => {
+    if (builds.value.some(item => item.status === 'QUEUED' || item.status === 'BUILDING')) void refreshBuilds();
   }, 1800);
 });
-onBeforeUnmount(() => clearInterval(polling));
+onDeactivated(stopPolling);
+onBeforeUnmount(stopPolling);
 </script>
 
 <template>

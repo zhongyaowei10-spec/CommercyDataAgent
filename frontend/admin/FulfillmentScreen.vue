@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import OrderInfo from '../shared/OrderInfo.vue';
-import { getTrade, postTrade, statusText, TradeError, yuan, type OrderDetail, type OrderStatus, type OrderSummary } from '../shared/trade-client';
+import { statusText, TradeError, yuan, type OrderDetail, type OrderStatus, type OrderSummary } from '../shared/trade-client';
+import { useWorkspaceTrade } from '../shared/workspace-session';
 
+const { getTrade, postTrade } = useWorkspaceTrade();
 const ordersPath = '/api/admin/fulfillment/orders';
 const orders = ref<OrderSummary[]>([]);
 const detail = ref<OrderDetail | null>(null);

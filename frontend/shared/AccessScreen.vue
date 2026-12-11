@@ -1,12 +1,18 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, provide, ref, shallowRef } from 'vue';
 import { createSessionClient, type Session } from './session-client';
+import { createWorkspaceSession, workspaceSessionKey, type WorkspaceSession } from './workspace-session';
 
 const props = defineProps<{ area: 'shop' | 'admin' }>();
 const client = createSessionClient();
 const username = ref('');
 const password = ref('');
 const current = ref<Session | null>(null);
+const workspace = shallowRef<WorkspaceSession | null>(null);
+const workspaceVersion = ref(0);
+provide(workspaceSessionKey, workspace);
+let authRevision = 0;
+let checking = false;
 const pending = ref(true);
 const error = ref('');
 const title = computed(() => props.area === 'shop' ? '欢迎回到橙意集市' : '登录橙意工作台');
@@ -15,6 +21,41 @@ const tagline = computed(() => props.area === 'shop' ? '把日常用品做成值
 const allowed = computed(() => current.value &&
   (props.area === 'shop' ? current.value.role === 'CUSTOMER' : current.value.role !== 'CUSTOMER'));
 const roleNames = { CUSTOMER: '顾客', OPERATOR: '运营人员', ADMIN: '管理员' };
+
+function setSession(session: Session | null) {
+  if (session?.username === current.value?.username && session?.role === current.value?.role) return;
+  authRevision++;
+  workspace.value?.invalidate();
+  workspace.value = null;
+  current.value = session;
+  workspaceVersion.value++;
+  if (session && props.area === 'admin' && session.role !== 'CUSTOMER') {
+    workspace.value = createWorkspaceSession(() => {
+      setSession(null);
+      error.value = '登录已失效，请重新登录。';
+    });
+  }
+}
+
+async function checkSession() {
+  if (props.area !== 'admin' || !current.value || pending.value || checking) return;
+  const revision = authRevision;
+  checking = true;
+  try {
+    const session = await client.current();
+    if (revision !== authRevision) return;
+    setSession(session);
+    if (!session) error.value = '登录已失效，请重新登录。';
+  } catch (failure) {
+    if (revision === authRevision) error.value = failure instanceof Error ? failure.message : '无法读取当前登录状态。';
+  } finally {
+    checking = false;
+  }
+}
+
+function checkVisibleSession() {
+  if (document.visibilityState === 'visible') void checkSession();
+}
 
 async function run(operation: () => Promise<void>) {
   pending.value = true;
@@ -28,22 +69,34 @@ async function run(operation: () => Promise<void>) {
   }
 }
 
-onMounted(() => run(async () => {
-  current.value = await client.current();
-}));
+onMounted(() => {
+  void run(async () => { setSession(await client.current()); });
+  if (props.area === 'admin') {
+    window.addEventListener('focus', checkSession);
+    document.addEventListener('visibilitychange', checkVisibleSession);
+  }
+});
+onBeforeUnmount(() => {
+  authRevision++;
+  workspace.value?.invalidate();
+  window.removeEventListener('focus', checkSession);
+  document.removeEventListener('visibilitychange', checkVisibleSession);
+});
 
 async function signIn() {
+  authRevision++;
   await run(async () => {
     await client.signIn(username.value, password.value);
     password.value = '';
-    current.value = await client.current();
+    setSession(await client.current());
   });
 }
 
 async function signOut() {
+  authRevision++;
   await run(async () => {
     await client.signOut();
-    current.value = null;
+    setSession(null);
   });
 }
 </script>
@@ -51,7 +104,8 @@ async function signOut() {
 <template>
   <main class="access" :class="[area, { live: current && allowed }]">
     <template v-if="current && allowed">
-      <slot :session="current" :sign-out="signOut" />
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <slot :key="workspaceVersion" :session="current" :sign-out="signOut" />
     </template>
 
     <section v-else class="card" aria-labelledby="page-title">

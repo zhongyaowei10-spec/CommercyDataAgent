@@ -16,6 +16,9 @@ public class KnowledgeBuildPO {
     private String error;
     private Instant createdAt;
     private Instant completedAt;
+    private Instant activatedAt;
+    private String activatedBy;
+    private String activationError;
 
     public String getVersion() {
         return version;
@@ -119,5 +122,29 @@ public class KnowledgeBuildPO {
 
     public void setCompletedAt(Instant completedAt) {
         this.completedAt = completedAt;
+    }
+
+    public Instant getActivatedAt() {
+        return activatedAt;
+    }
+
+    public void setActivatedAt(Instant activatedAt) {
+        this.activatedAt = activatedAt;
+    }
+
+    public String getActivatedBy() {
+        return activatedBy;
+    }
+
+    public void setActivatedBy(String activatedBy) {
+        this.activatedBy = activatedBy;
+    }
+
+    public String getActivationError() {
+        return activationError;
+    }
+
+    public void setActivationError(String activationError) {
+        this.activationError = activationError;
     }
 }

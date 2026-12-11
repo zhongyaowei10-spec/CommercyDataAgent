@@ -5,7 +5,7 @@ import com.commerce.dataagent.domain.dto.KnowledgeEntryRequest;
 import com.commerce.dataagent.domain.dto.KnowledgeRuleRequest;
 import com.commerce.dataagent.domain.vo.KnowledgeDraftVO;
 import com.commerce.dataagent.domain.vo.KnowledgePreviewVO;
-import com.commerce.dataagent.service.KnowledgeDraftService;
+import com.commerce.dataagent.service.knowledge.KnowledgeDraftService;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;

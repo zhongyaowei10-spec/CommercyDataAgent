@@ -11,6 +11,7 @@ import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 @Mapper
 public interface AnalyticsMapper {
@@ -52,6 +53,16 @@ public interface AnalyticsMapper {
 
     @Select("SELECT release_version FROM analytics_active_release WHERE singleton_id = 1")
     String activeVersion();
+
+    /** 在事务内锁住生效版本行，保证校验与切换不会交错。 */
+    @Select("SELECT release_version FROM analytics_active_release WHERE singleton_id = 1 FOR UPDATE")
+    String lockActiveVersion();
+
+    @Update("UPDATE analytics_active_release SET release_version = #{version} WHERE singleton_id = 1")
+    int switchActive(@Param("version") String version);
+
+    @Update("UPDATE analytics_releases SET activated_at = COALESCE(activated_at, CURRENT_TIMESTAMP(6)) WHERE version = #{version}")
+    int markReleaseActivated(@Param("version") String version);
 
     @Select("SELECT EXISTS(SELECT 1 FROM analytics_releases WHERE version = #{version})")
     boolean releaseExists(@Param("version") String version);

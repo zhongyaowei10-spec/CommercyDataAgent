@@ -14,6 +14,22 @@ import org.apache.ibatis.annotations.Update;
 
 @Mapper
 public interface KnowledgeMapper {
+    @Select("SELECT " + ENTRY_COLUMNS + " FROM knowledge_release_entries WHERE release_version=#{version}"
+            + " AND knowledge_type='BUSINESS_ALIAS' AND LOCATE(LOWER(REPLACE(title,' ','')),#{question}) > 0 LIMIT 20")
+    List<KnowledgeEntry> exactAliases(@Param("version") String version, @Param("question") String question);
+
+    @Select("""
+            SELECT release_version AS version,model_id AS modelId,dimensions,collection_name AS collectionName,status
+            FROM knowledge_release_indexes WHERE release_version=#{version} AND model_id=#{model} AND dimensions=#{dimensions}
+            """)
+    KnowledgeBuildPO releaseIndex(@Param("version") String version, @Param("model") String model, @Param("dimensions") int dimensions);
+
+    @Insert("""
+            INSERT INTO knowledge_release_indexes(release_version,model_id,dimensions,collection_name,status)
+            VALUES(#{version},#{modelId},#{dimensions},#{collectionName},'INDEXED')
+            ON DUPLICATE KEY UPDATE collection_name=VALUES(collection_name),status='INDEXED'
+            """)
+    void indexReady(KnowledgeBuildPO index);
     String DRAFT = "SELECT id, owner_id AS ownerId, source_version AS sourceVersion, revision, created_at AS createdAt FROM knowledge_drafts ";
     String RULE_COLUMNS = """
             metric_id AS metricId, label, event_type AS eventType, time_field AS timeField,
@@ -32,8 +48,10 @@ public interface KnowledgeMapper {
             SELECT b.release_version AS version, b.draft_id AS draftId, b.draft_revision AS draftRevision,
                    a.username AS requestedBy, b.status, b.model_id AS modelId, b.dimensions,
                    b.collection_name AS collectionName, b.attempts, b.indexed_count AS indexedCount,
-                   b.error, b.created_at AS createdAt, b.completed_at AS completedAt
+                   b.error, b.created_at AS createdAt, b.completed_at AS completedAt,
+                   b.activated_at AS activatedAt, ab.username AS activatedBy, b.activation_error AS activationError
             FROM knowledge_builds b JOIN accounts a ON a.id=b.requested_by
+            LEFT JOIN accounts ab ON ab.id=b.activated_by
             """;
 
     @Select("SELECT id FROM accounts WHERE username=#{username} AND account_role='ADMIN'")
@@ -154,4 +172,13 @@ public interface KnowledgeMapper {
             WHERE release_version=#{version} AND status='FAILED'
             """)
     int retry(@Param("version") String version);
+
+    @Update("UPDATE knowledge_builds SET activation_error=#{error} WHERE release_version=#{version}")
+    int activationFailed(@Param("version") String version, @Param("error") String error);
+
+    @Update("""
+            UPDATE knowledge_builds SET activated_at=CURRENT_TIMESTAMP(6), activated_by=#{adminId}, activation_error=NULL
+            WHERE release_version=#{version}
+            """)
+    int markActivated(@Param("version") String version, @Param("adminId") long adminId);
 }

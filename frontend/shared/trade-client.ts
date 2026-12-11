@@ -56,19 +56,41 @@ async function read<T>(response: Response): Promise<T> {
   return response.json();
 }
 
-export async function getTrade<T>(path: string): Promise<T> {
-  return read(await fetch(path, { credentials: 'same-origin' }));
+export type TradeClient = {
+  getTrade<T>(path: string): Promise<T>;
+  postTrade<T>(path: string, data?: unknown): Promise<T>;
+};
+
+export function createTradeClient(request: typeof fetch = fetch, isCurrent: () => boolean = () => true): TradeClient {
+  function checkCurrent() {
+    if (!isCurrent()) throw new TradeError(401, '登录会话已结束，请重新登录。');
+  }
+  async function requestData<T>(path: string, init: RequestInit): Promise<T> {
+    checkCurrent();
+    const response = await request(path, init);
+    checkCurrent();
+    const data = await read<T>(response);
+    // 读取响应体也可能跨越退出登录，不能把旧会话结果交给页面。
+    checkCurrent();
+    return data;
+  }
+  async function getTrade<T>(path: string): Promise<T> {
+    return requestData<T>(path, { credentials: 'same-origin' });
+  }
+  async function postTrade<T>(path: string, data?: unknown): Promise<T> {
+    const csrf = await getTrade<{ headerName: string; token: string }>('/api/auth/csrf');
+    return requestData<T>(path, {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', [csrf.headerName]: csrf.token },
+      body: data === undefined ? undefined : JSON.stringify(data),
+    });
+  }
+  return { getTrade, postTrade };
 }
 
-export async function postTrade<T>(path: string, data?: unknown): Promise<T> {
-  const csrf = await getTrade<{ headerName: string; token: string }>('/api/auth/csrf');
-  return read(await fetch(path, {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json', [csrf.headerName]: csrf.token },
-    body: data === undefined ? undefined : JSON.stringify(data),
-  }));
-}
+const defaultClient = createTradeClient();
+export const getTrade = defaultClient.getTrade;
+export const postTrade = defaultClient.postTrade;
 
 export function yuan(amount: number): string {
   return `¥${amount.toFixed(2)}`;

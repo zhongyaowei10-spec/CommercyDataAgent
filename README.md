@@ -19,11 +19,16 @@ CommerceDataAgent 的顾客端和管理后台由同一个 Spring Boot 应用提�
 Java 源码位于 `backend/src/main/java/com/commerce/dataagent`，启动类 `CommerceApplication` 在根包。
 
 - `controller` 接收 HTTP 请求并返回响应，业务接口通过服务层读取和写入数据。
-- `service` 处理账号认证、依赖探测、交易查询及订单事务。
+- `service/order` 处理订单与交易事务，`service/analytics` 处理经营分析，`service/knowledge` 处理知识维护与构建，`service/health` 汇总依赖健康状态。
+- `integration/embedding` 封装 Embedding 调用及测试实现，`integration/vector` 封装 Milvus 索引与健康探测。
+- `job` 放置定时任务入口，通过 Service 编排业务；`security` 放置账号认证与权限检查。
+- `domain/rule/analytics` 放置指标校验、业务时间区间及金额计算规则。
 - `mapper` 定义 MyBatis 查询、更新和结果映射。
 - `domain/entity` 定义以单表业务记录为主体的持久化实体，类名直接使用业务名称（如 `Order`），不加 `Entity` 后缀；`domain/dto` 定义请求及服务层传输类型，`domain/vo` 定义接口返回视图，`domain/po` 定义联表、聚合及裁剪查询投影。
 - `config` 放置 Spring 配置，例如安全规则。
 - `exception` 放置业务异常及其错误响应。
+
+测试包与生产代码对应。运行 Maven 测试时，`PackageBoundariesTest` 自动检查包职责、依赖方向及包循环；ArchUnit 仅作为测试依赖使用。
 
 ## 本地演示
 
@@ -44,9 +49,33 @@ docker compose -p commerce-demo up -d --build --wait
 
 管理员可进入「知识与规则」，维护指标释义、业务别名、问法库和数据库字段口径，编辑指标规则并对比试算，提交候选索引、查看失败原因和重试。候选达到 `INDEXED` 后可检索验证；生效版本切换由第 6.1 组实现。
 
+### 后台模块地址与页面现场
+
+`/admin/` 登录后默认进入订单履约，也支持直接定位模块：
+
+- [订单履约](http://localhost:8080/admin/#/fulfillment)：`/admin/#/fulfillment`。
+- [经营看板](http://localhost:8080/admin/#/analytics?period=THIS_WEEK)：`/admin/#/analytics?period=THIS_WEEK` 表示本周截至当前；`RECENT_7_DAYS` 表示最近七天。
+- [知识与规则](http://localhost:8080/admin/#/knowledge)：`/admin/#/knowledge`，仅管理员可用。
+
+看板成功查询后，地址记录已应用筛选。例如 `/admin/#/analytics?startDate=2026-12-01&endDate=2026-12-12&categoryId=1&compare=true` 表示指定日期、品类与上周同期比较。只编辑筛选或查询失败不会提交新地址；浏览器前进、后退会恢复对应模块与筛选。非法模块或筛选会回退并提示，运营打开知识地址会回到履约，地址不能绕过权限检查。
+
+同一登录会话内切换模块会保留履约选中订单、未提交运单、看板筛选与明细页码，以及知识表单输入；返回页面不会自动保存或重复提交操作。刷新页面则只从地址恢复模块与看板筛选，重新读取服务端数据，未提交表单和原结果不会跨刷新保留。相对区间会重新计算截至时刻，新结果展示本次的实际范围、规则版本和查询时间。
+
+退出成功、会话失效或重新核对到不同身份后，页面现场会清理；退出失败保留当前现场。后台重新获得焦点或回到可见状态时会核对身份。知识候选状态仅在该模块可见时轮询，返回时更新状态并保留编辑输入。
+
 构建候选前，将根目录 `.env.example` 复制为 `.env`，填写 `COMMERCE_EMBEDDING_ENDPOINT`（完整的 OpenAI 兼容 embeddings 接口地址）、`COMMERCE_EMBEDDING_API_KEY`、`COMMERCE_EMBEDDING_MODEL` 和匹配模型的 `COMMERCE_EMBEDDING_DIMENSIONS`。启动后配置生效。缺少配置会使构建明确失败，商城与当前看板仍可使用。模型和维度随候选冻结，变更后应创建新候选。
 
-演示用户为 `customer-a`、`customer-b`、`operator-a`、`operator-b`、`admin`，密码均为 `CommerceDemo123!`。账户与种子订单仅由 `demo` 配置初始化。用顾客 A 登录后可读取 `/api/customer/orders/DEMO-ORDER-A`。两个后台角色可通过各自授权的访问接口验证权限。
+### 测试账号
+
+- 顾客：`customer-a`、`customer-b`，登录[商城](http://localhost:8080/)，可购买商品、查看自己的订单及申请退款。
+- 运营：`operator-a`、`operator-b`，登录[管理后台](http://localhost:8080/admin/)，可处理订单履约、退款审核及查看经营看板。
+- 管理员：`admin`，登录管理后台，除运营功能外，还可维护知识与指标规则、构建候选索引。
+
+以上账号的统一密码为 **`CommerceDemo123!`**。
+
+账号与种子订单仅由 `demo` Profile 的数据库迁移初始化，Docker Compose 默认启用该 Profile。通过 IDEA 或命令行直接启动时，需启用 `demo`，例如添加启动参数 `--spring.profiles.active=demo`，并连接对应的演示数据库。这些账号仅用于本地演示和测试。
+
+用 `customer-a` 登录后可读取 `/api/customer/orders/DEMO-ORDER-A`。不同角色可通过各自授权的访问接口验证权限。
 
 ## 验证
 
@@ -54,6 +83,12 @@ docker compose -p commerce-demo up -d --build --wait
 pnpm --dir frontend test
 .\backend\mvnw.cmd -f backend/pom.xml test
 pnpm --dir frontend run e2e commerce-demo
+```
+
+后台页面现场与会话边界的前端回归使用拦截 API，不连接演示后端、不写入业务数据。安装 Chrome 后运行以下命令；也可通过 `COMMERCE_BROWSER_CHANNEL=msedge` 选用已安装的 Edge。测试会在 `127.0.0.1:5184` 启动并关闭独立 Vite 服务。
+
+```powershell
+pnpm --dir frontend exec playwright test --config playwright.workspace.config.cjs
 ```
 
 共享指标与看板验收使用独立的测试 Compose 项目。
