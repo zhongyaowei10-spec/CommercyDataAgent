@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, nextTick, onMounted, reactive, ref } from 'vue';
 import OrderInfo from '../shared/OrderInfo.vue';
+import CartDrawer, { type CartLine } from '../shared/ui/CartDrawer.vue';
 import {
   getTrade, postTrade, statusText, TradeError, yuan, type Address, type Checkout,
   type OrderDetail, type OrderSummary, type Sku,
 } from '../shared/trade-client';
 import type { Session } from '../shared/session-client';
 import ShopShell from './ShopShell.vue';
+import ProductCard from './ProductCard.vue';
 
 defineProps<{ session: Session; signOut: () => Promise<void> }>();
-const cartOpen = ref(false);
 
 const ordersPath = '/api/customer/orders';
 const catalog = ref<Sku[]>([]);
@@ -20,12 +21,40 @@ const detail = ref<OrderDetail | null>(null);
 const refundReason = ref('');
 const pending = ref(true);
 const error = ref('');
+const cartOpen = ref(false);
+const checkoutCard = ref<HTMLElement | null>(null);
+
 const items = computed(() => catalog.value
   .map(({ skuId, unitPrice }) => ({ skuId, unitPrice, quantity: quantities[skuId] || 0 }))
   .filter(({ quantity }) => quantity > 0));
 const total = computed(() => items.value.reduce(
   (sum, { quantity, unitPrice }) => sum + quantity * Math.round(unitPrice * 100), 0,
 ) / 100);
+const cartLines = computed<CartLine[]>(() => items.value.map(({ skuId, unitPrice, quantity }) => {
+  const sku = catalog.value.find(entry => entry.skuId === skuId);
+  return {
+    skuId,
+    name: sku?.name ?? '商品',
+    unitPrice,
+    quantity,
+    available: sku?.availableQuantity ?? quantity,
+  };
+}));
+
+function setQuantity(skuId: number, quantity: number) {
+  quantities[skuId] = quantity;
+}
+
+function addToCart(sku: Sku) {
+  quantities[sku.skuId] = Math.min(sku.availableQuantity, (quantities[sku.skuId] || 0) + 1);
+  cartOpen.value = true;
+}
+
+async function checkout() {
+  cartOpen.value = false;
+  await nextTick();
+  checkoutCard.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
 
 async function refresh() {
   const [products, recentOrders] = await Promise.all([
@@ -99,81 +128,285 @@ function updateOrder(number: string, action: 'pay' | 'close' | 'receive' | 'refu
 
 <template>
   <ShopShell :session="session" :cart-count="items.length" @open-cart="cartOpen = true" @sign-out="signOut">
-    <div class="trade-grid">
-    <section aria-labelledby="catalog-title">
-      <h2 id="catalog-title">选购商品</h2>
-      <form @submit.prevent="submitOrder">
-        <fieldset class="catalog" :disabled="pending">
-          <legend>商品与数量</legend>
-          <div v-for="sku in catalog" :key="sku.skuId" class="sku">
-            <div>
-              <strong>{{ sku.name }}</strong>
-              <p>{{ sku.categoryName }} · {{ sku.skuCode }} · 可售 {{ sku.availableQuantity }} 件</p>
-              <span>{{ yuan(sku.unitPrice) }}</span>
-            </div>
-            <label>
-              数量
-              <input v-model.number="quantities[sku.skuId]" type="number" min="0" :max="sku.availableQuantity"
-                :placeholder="'0'" :aria-label="`${sku.name} 数量`" :disabled="sku.availableQuantity === 0">
-            </label>
+    <div class="shop-body">
+      <section class="catalog" aria-label="选购商品">
+        <div class="block-head">
+          <h2>今日特惠</h2>
+          <span class="muted">限时 24 小时 · 每日 10:00 更新</span>
+        </div>
+        <div class="product-grid">
+          <ProductCard v-for="sku in catalog" :key="sku.skuId" :sku="sku"
+            :quantity="quantities[sku.skuId] || 0" :disabled="pending"
+            @update:quantity="setQuantity(sku.skuId, $event)" @add="addToCart(sku)" />
+        </div>
+        <p v-if="!pending && !catalog.length" class="muted">商品暂时不可用。</p>
+      </section>
+
+      <section class="orders" aria-label="我的订单">
+        <div class="block-head">
+          <h2>我的订单</h2>
+          <span class="muted">{{ orders.length }} 笔</span>
+        </div>
+        <p v-if="!pending && !orders.length" class="muted">暂无订单。</p>
+        <ul class="order-list">
+          <li v-for="order in orders" :key="order.orderNumber">
+            <button type="button" class="order-link" :disabled="pending" @click="openOrder(order.orderNumber)">
+              <span class="number">{{ order.orderNumber }}</span>
+              <span class="meta">{{ statusText[order.status] }} · {{ yuan(order.totalAmount) }}</span>
+            </button>
+          </li>
+        </ul>
+        <section v-if="detail" class="order-detail" aria-label="订单详情">
+          <h3>订单详情</h3>
+          <OrderInfo :order="detail" />
+          <div v-if="detail.status === 'PENDING_PAYMENT'" class="trade-total">
+            <button type="button" :disabled="pending" @click="updateOrder(detail.orderNumber, 'pay')">模拟支付</button>
+            <button type="button" :disabled="pending" @click="updateOrder(detail.orderNumber, 'close')">关闭订单</button>
           </div>
-        </fieldset>
-        <fieldset :disabled="pending">
-          <legend>收货地址</legend>
+          <button v-else-if="detail.status === 'SHIPPED'" type="button" :disabled="pending"
+            @click="updateOrder(detail.orderNumber, 'receive')">确认收货</button>
+          <form v-else-if="detail.status === 'PENDING_SHIPMENT'" @submit.prevent="updateOrder(detail.orderNumber, 'refund-request')">
+            <label>退款申请原因 <input v-model.trim="refundReason" maxlength="500" required></label>
+            <button :disabled="pending || !refundReason" type="submit">申请整单退款</button>
+          </form>
+        </section>
+      </section>
+    </div>
+
+    <section ref="checkoutCard" class="checkout" aria-label="结算">
+      <form @submit.prevent="submitOrder">
+        <div class="block-head">
+          <h2>收货与结算</h2>
+          <span class="muted">{{ items.length }} 种商品 · {{ items.reduce((sum, item) => sum + item.quantity, 0) }} 件</span>
+        </div>
+        <div class="fields">
           <label>收货人 <input v-model.trim="address.recipient" autocomplete="name" maxlength="100" required></label>
           <label>联系电话 <input v-model.trim="address.phone" type="tel" autocomplete="tel" maxlength="32" required></label>
           <label>详细地址 <input v-model.trim="address.street" autocomplete="street-address" maxlength="255" required></label>
-        </fieldset>
+        </div>
         <div class="trade-total">
           <strong>合计 {{ yuan(total) }}</strong>
           <button type="submit" :disabled="pending || !items.length">提交订单</button>
         </div>
       </form>
     </section>
-    <section aria-labelledby="orders-title">
-      <h2 id="orders-title">我的订单</h2>
-      <p v-if="!pending && !orders.length">暂无订单。</p>
-      <ul class="order-list">
-        <li v-for="order in orders" :key="order.orderNumber">
-          <button type="button" class="order-link" :disabled="pending" @click="openOrder(order.orderNumber)">
-            <span>{{ order.orderNumber }}</span>
-            <span>{{ statusText[order.status] }} · {{ yuan(order.totalAmount) }}</span>
-          </button>
-        </li>
-      </ul>
-      <section v-if="detail" class="order-detail" aria-labelledby="detail-title">
-        <h3 id="detail-title">订单详情</h3>
-        <OrderInfo :order="detail" />
-        <div v-if="detail.status === 'PENDING_PAYMENT'" class="trade-total">
-          <button type="button" :disabled="pending" @click="updateOrder(detail.orderNumber, 'pay')">模拟支付</button>
-          <button type="button" :disabled="pending" @click="updateOrder(detail.orderNumber, 'close')">关闭订单</button>
-        </div>
-        <button v-else-if="detail.status === 'SHIPPED'" type="button" :disabled="pending"
-          @click="updateOrder(detail.orderNumber, 'receive')">确认收货</button>
-        <form v-else-if="detail.status === 'PENDING_SHIPMENT'" @submit.prevent="updateOrder(detail.orderNumber, 'refund-request')">
-          <label>退款申请原因 <input v-model.trim="refundReason" maxlength="500" required></label>
-          <button :disabled="pending || !refundReason" type="submit">申请整单退款</button>
-        </form>
-      </section>
-    </section>
+
+    <CartDrawer :open="cartOpen" :lines="cartLines" :total="total"
+      @close="cartOpen = false"
+      @update="({ skuId, quantity }) => setQuantity(skuId, quantity)"
+      @checkout="checkout" />
+
     <p v-if="error" class="error" role="alert">{{ error }}</p>
-    </div>
   </ShopShell>
 </template>
 
 <style scoped>
-.trade-grid { display: grid; gap: 1.75rem; margin-top: 2rem; }
-.trade-grid > section { min-width: 0; }
-fieldset { display: grid; gap: .75rem; margin: 0; padding: .9rem; border: 1px solid #c9d5d3; }
-.sku { display: flex; justify-content: space-between; align-items: center; gap: .8rem; }
-.sku + .sku { border-top: 1px solid #c9d5d3; padding-top: .75rem; }
-.sku p { margin: .25rem 0; }
-.sku label { width: 5.5rem; flex: none; }
-.trade-total { display: flex; align-items: center; justify-content: space-between; }
-.order-list { display: grid; gap: .5rem; padding: 0; list-style: none; }
-.order-link { display: grid; gap: .3rem; width: 100%; text-align: left; background: #f4f3ec; color: #202b2b; }
-.order-link span:first-child { overflow-wrap: anywhere; }
-.order-detail { margin-top: 1rem; padding: .85rem; border: 1px solid #c9d5d3; }
-.error { grid-column: 1 / -1; }
-@media (min-width: 52rem) { .trade-grid { grid-template-columns: 1fr 1fr; } }
+.shop-body {
+  display: grid;
+  gap: 32px;
+  align-items: start;
+}
+
+.block-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.block-head h2 {
+  margin: 0;
+  font-size: 19px;
+  letter-spacing: .01em;
+}
+
+.block-head h2::before {
+  content: "";
+  display: inline-block;
+  width: 4px;
+  height: 16px;
+  margin-right: 9px;
+  vertical-align: -1px;
+  background: var(--accent);
+  border-radius: 2px;
+}
+
+.block-head .muted {
+  font-size: 12px;
+}
+
+.product-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(216px, 1fr));
+  gap: 18px;
+}
+
+.orders {
+  min-width: 0;
+}
+
+.order-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.order-link {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 12px 14px;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  transition: border-color .15s;
+}
+
+.order-link:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+}
+
+.order-link .number {
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.order-link .meta {
+  font-size: 13.5px;
+  color: var(--ink);
+}
+
+.order-detail {
+  margin-top: 16px;
+  padding: 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.order-detail h3 {
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+
+.trade-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.order-detail .trade-total {
+  margin-top: 14px;
+}
+
+.checkout {
+  margin-top: 36px;
+  padding: 24px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  scroll-margin: 100px;
+}
+
+.fields {
+  display: grid;
+  gap: 14px;
+}
+
+label {
+  display: grid;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+input {
+  height: 42px;
+  padding: 0 12px;
+  font: inherit;
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.checkout .trade-total {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.checkout .trade-total strong {
+  font-size: 20px;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.checkout .trade-total button {
+  height: 44px;
+  padding: 0 34px;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border: 0;
+  border-radius: 999px;
+}
+
+.checkout .trade-total button:disabled {
+  opacity: .5;
+}
+
+.order-detail button,
+.order-detail form button {
+  height: 36px;
+  padding: 0 16px;
+  font-size: 13px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+  border-radius: var(--radius-sm);
+}
+
+.order-detail form {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.error {
+  margin: 18px 0 0;
+  padding: 12px 14px;
+  font-size: 13px;
+  color: var(--err);
+  background: color-mix(in srgb, var(--err) 8%, #fff);
+  border-radius: var(--radius-sm);
+}
+
+@media (min-width: 1024px) {
+  .shop-body {
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+  }
+
+  .fields {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
 </style>

@@ -49,7 +49,7 @@ async function signOut() {
 </script>
 
 <template>
-  <main class="access" :class="area">
+  <main class="access" :class="[area, { live: current && allowed }]">
     <template v-if="current && allowed">
       <slot :session="current" :sign-out="signOut" />
     </template>
@@ -107,6 +107,13 @@ async function signOut() {
     radial-gradient(900px 420px at 12% -10%, var(--accent-soft), transparent 70%),
     radial-gradient(700px 380px at 100% 100%, var(--accent-soft), transparent 65%),
     var(--bg);
+}
+
+.access.live {
+  display: block;
+  padding: 0;
+  place-items: stretch;
+  background: var(--bg);
 }
 
 .card {
