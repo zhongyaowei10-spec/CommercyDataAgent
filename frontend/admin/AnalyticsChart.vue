@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { init, use, type EChartsType } from 'echarts/core';
-import { LineChart } from 'echarts/charts';
+import { BarChart } from 'echarts/charts';
 import { GridComponent, TooltipComponent } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
 import type { Bucket } from '../shared/analytics-client';
 
-use([LineChart, GridComponent, TooltipComponent, CanvasRenderer]);
-const props = defineProps<{ points: Bucket[] }>();
+use([BarChart, GridComponent, TooltipComponent, CanvasRenderer]);
+const props = withDefaults(defineProps<{ points: Bucket[]; label?: string; unit?: string }>(), {
+  label: '实付金额', unit: '元',
+});
 const emit = defineEmits<{ select: [date: string] }>();
 const root = ref<HTMLDivElement>();
 let chart: EChartsType | undefined;
@@ -16,12 +18,27 @@ let observer: ResizeObserver | undefined;
 function draw() {
   chart?.setOption({
     animation: false,
-    color: ['#284d77'],
-    tooltip: { trigger: 'axis', valueFormatter: (value: number) => '¥' + Number(value).toFixed(2) },
-    grid: { left: 64, right: 24, top: 24, bottom: 40 },
-    xAxis: { type: 'category', data: props.points.map(point => point.label) },
-    yAxis: { type: 'value', min: 0, name: '元' },
-    series: [{ type: 'line', data: props.points.map(point => point.value), symbolSize: 8, connectNulls: false }],
+    tooltip: { trigger: 'axis', valueFormatter: (value: number) => props.unit === '元' ? '¥' + Number(value).toFixed(2) : String(value) },
+    grid: { left: 56, right: 16, top: 28, bottom: 34 },
+    xAxis: {
+      type: 'category',
+      data: props.points.map(point => point.label),
+      axisLine: { lineStyle: { color: '#d8e0ea' } },
+      axisTick: { show: false },
+      axisLabel: { color: '#7a8699', fontSize: 11 },
+    },
+    yAxis: {
+      type: 'value',
+      min: 0,
+      splitLine: { lineStyle: { color: '#eef2f7', type: 'dashed' } },
+      axisLabel: { color: '#7a8699', fontSize: 11 },
+    },
+    series: [{
+      type: 'bar',
+      data: props.points.map(point => point.value),
+      barMaxWidth: 26,
+      itemStyle: { color: '#2f6df6', borderRadius: [4, 4, 0, 0] },
+    }],
   });
 }
 
@@ -43,9 +60,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="root" class="trend-chart" role="img" aria-label="实付金额日趋势"></div>
+  <div ref="root" class="trend-chart" role="img" :aria-label="props.label + '日趋势'"></div>
 </template>
 
 <style scoped>
-.trend-chart { width: 100%; height: 280px; }
+.trend-chart { width: 100%; height: 260px; }
 </style>

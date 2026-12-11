@@ -6,6 +6,9 @@ import 'element-plus/es/components/table-column/style/css';
 import AnalyticsChart from './AnalyticsChart.vue';
 import { dashboard, details, type AnalyticsFilters, type Dashboard, type Details, type Options } from '../shared/analytics-client';
 import { getTrade, yuan } from '../shared/trade-client';
+import { dashboardConditions, type AgentConditions } from '../shared/agent-client';
+
+const emit = defineEmits<{ ask: [conditions: AgentConditions] }>();
 
 const filters = reactive({ startDate: '', endDate: '', period: 'RECENT_7_DAYS', skuId: '', categoryId: '', compare: false });
 const result = ref<Dashboard | null>(null);
@@ -29,6 +32,19 @@ const empty = computed(() => result.value && !result.value.trend.length && !resu
 const scopeDescription = computed(() => {
   if (!result.value) return '';
   return date.format(new Date(result.value.range.start)) + ' 至 ' + date.format(new Date(result.value.range.end)) + '（结束时刻不含）';
+});
+const periodLabel = computed(() => {
+  if (filters.period === 'RECENT_7_DAYS') return '近 7 天';
+  if (filters.period === 'THIS_WEEK') return '本周';
+  return filters.startDate && filters.endDate ? filters.startDate + ' 至 ' + filters.endDate : '所选区间';
+});
+const refundRate = computed(() => {
+  if (!result.value || !result.value.metrics.paidAmount) return '0%';
+  return (result.value.metrics.refundAmount ?? 0) / result.value.metrics.paidAmount * 100 + '%';
+});
+const updatedAt = computed(() => {
+  if (!result.value) return '—';
+  return date.format(new Date(result.value.dataUpdatedAt ?? result.value.queriedAt));
 });
 
 function selectedFilters(): AnalyticsFilters {
@@ -107,10 +123,21 @@ onMounted(() => Promise.all([loadOptions(), query()]));
 </script>
 
 <template>
-  <section class="analytics" aria-labelledby="analytics-heading">
-    <h2 id="analytics-heading">经营看板</h2>
-    <form @submit.prevent="query">
-      <fieldset :disabled="pending || detailPending || optionsLoading" class="filters">
+  <section class="page" aria-labelledby="analytics-heading">
+    <header class="page-head">
+      <div>
+        <h2 id="analytics-heading">经营看板</h2>
+        <p class="sub">数据截至 {{ updatedAt }} · 生效版本 {{ result?.ruleVersion ?? '—' }} · 口径按生效版本计算</p>
+      </div>
+      <div class="head-actions">
+        <button type="button" class="ghost" disabled title="导出能力即将开放">导出</button>
+        <button type="button" class="primary" :disabled="pending || !result"
+          @click="emit('ask', dashboardConditions(applied))">带当前条件问数</button>
+      </div>
+    </header>
+
+    <form class="filters" @submit.prevent="query">
+      <fieldset :disabled="pending || detailPending || optionsLoading">
         <legend>统计条件</legend>
         <label>统计区间
           <select v-model="filters.period">
@@ -132,73 +159,108 @@ onMounted(() => Promise.all([loadOptions(), query()]));
           </select>
         </label>
         <label class="checkbox"><input v-model="filters.compare" type="checkbox">对比上周同期</label>
-        <button type="submit">查询</button>
+        <button type="submit" class="primary">查询</button>
       </fieldset>
     </form>
+
     <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <div v-if="optionsError">
+    <div v-if="optionsError" class="error-block">
       <p class="error" role="alert">{{ optionsError }}</p>
-      <button type="button" :disabled="optionsLoading" @click="loadOptions">重新加载筛选项</button>
+      <button type="button" class="ghost" :disabled="optionsLoading" @click="loadOptions">重新加载筛选项</button>
     </div>
-    <p v-if="pending" role="status">正在读取经营数据…</p>
+    <p v-if="pending" class="status" role="status">正在读取经营数据…</p>
+
     <template v-if="result">
-      <div class="query-status">
-        <p>{{ scopeDescription }} · 北京时间</p>
-        <p>规则版本 {{ result.ruleVersion }}</p>
-        <p>查询时间 {{ date.format(new Date(result.queriedAt)) }}
-          <span v-if="result.dataUpdatedAt"> · 最新成功事件 {{ date.format(new Date(result.dataUpdatedAt)) }}</span>
-        </p>
+      <div class="status-strip">
+        <span>{{ scopeDescription }} · 北京时间</span>
+        <span class="dot">·</span>
+        <span>查询时间 {{ date.format(new Date(result.queriedAt)) }}</span>
+        <span class="spacer"></span>
+        <span>当前待发货 {{ result.pendingShipment }} 笔 · 退款待审核 {{ result.pendingRefund }} 笔</span>
       </div>
-      <section aria-label="经营指标" class="metrics">
-        <div v-for="(name, key) in metricNames" :key="key">
-          <p>{{ name }}</p>
-          <strong>{{ key === 'paidAmount' || key === 'refundAmount' ? money(result.metrics[key])
+
+      <section aria-label="经营指标" class="kpis">
+        <article v-for="(name, key) in metricNames" :key="key" class="kpi">
+          <div class="kpi-head">
+            <span>{{ name }}</span>
+            <span class="hint">{{ periodLabel }}</span>
+          </div>
+          <strong class="num">{{ key === 'paidAmount' || key === 'refundAmount' ? money(result.metrics[key])
             : result.metrics[key] ?? '无法计算' }}</strong>
-          <p v-if="result.metricMessages[key]">{{ result.metricMessages[key] }}</p>
-          <button type="button" :disabled="detailPending" @click="openDetails(key)">查看{{ name === '实付金额' ? '实付' : name }}明细</button>
-        </div>
+          <p v-if="result.metricMessages[key]" class="hint">{{ result.metricMessages[key] }}</p>
+          <p v-if="key === 'paidAmount' && result.comparison" class="delta">
+            较上周期 {{ result.comparison.paidChangePercent === null ? '无法计算' : result.comparison.paidChangePercent + '%' }}
+            · 差额 {{ money(result.comparison.paidDifference) }}
+          </p>
+          <p v-else-if="key === 'refundAmount'" class="delta">退款率 {{ refundRate }}</p>
+          <button type="button" class="link" :disabled="detailPending" @click="openDetails(key)">查看{{ name === '实付金额' ? '实付' : name }}明细</button>
+        </article>
       </section>
-      <p>当前待发货 {{ result.pendingShipment }} 笔 · 当前退款待审核 {{ result.pendingRefund }} 笔</p>
-      <p v-if="result.comparison">
-        上周同期实付 {{ money(result.comparison.previousMetrics.paidAmount) }}
-        · 差额 {{ money(result.comparison.paidDifference) }}
-        · 变化 {{ result.comparison.paidChangePercent === null ? '无法计算' : result.comparison.paidChangePercent + '%' }}
-      </p>
+
       <p v-if="empty" class="empty">所选区间暂无交易。</p>
-      <div class="charts">
-        <section aria-label="日趋势">
-          <h3>实付日趋势</h3>
+
+      <div class="row-main">
+        <section class="panel chart-panel" aria-label="日趋势">
+          <div class="panel-head">
+            <h3>实付金额趋势</h3>
+            <span class="hint">按天 · 单位 元</span>
+          </div>
           <AnalyticsChart :points="result.trend" @select="day => openDetails('paidAmount', { startDate: day, endDate: day })" />
           <div class="day-links">
-            <button v-for="point in result.trend" :key="point.key" type="button" :disabled="detailPending"
-              @click="openDetails('paidAmount', { startDate: point.key, endDate: point.key })">{{ point.label }}明细</button>
+            <button v-for="point in result.trend" :key="point.key" type="button" class="link" :disabled="detailPending"
+              :aria-label="point.label + '明细'" @click="openDetails('paidAmount', { startDate: point.key, endDate: point.key })">{{ point.label }}明细</button>
           </div>
         </section>
-        <section aria-label="品类排行">
-          <h3>品类排行</h3>
-          <ol><li v-for="item in result.categoryRanking" :key="item.key">
-            <button type="button" :disabled="detailPending" @click="openDetails('paidAmount', { categoryId: item.key })">
-              <span>{{ item.label }}</span><strong>{{ money(item.value) }}</strong>
-            </button>
-          </li></ol>
+
+        <aside class="panel rule-panel" aria-label="当前口径">
+          <div class="panel-head">
+            <h3>当前口径</h3>
+            <span class="pill info">规则版本 {{ result.ruleVersion }}</span>
+          </div>
+          <ul class="rule-list">
+            <li v-for="(name, key) in metricNames" :key="key">
+              <span class="rule-dot"></span>
+              <div><b>{{ name }}</b><p>{{ key === 'paidAmount' || key === 'paidOrders' ? '按支付成功时间归属' : key === 'quantity' ? '按支付商品数量汇总' : '按退款时间归属' }}，以生效版本规则为准</p></div>
+            </li>
+          </ul>
+        </aside>
+      </div>
+
+      <div class="row-rank">
+        <section class="panel" aria-label="品类排行">
+          <div class="panel-head"><h3>品类排行</h3><span class="hint">按实付金额</span></div>
+          <ol class="rank-list">
+            <li v-for="item in result.categoryRanking" :key="item.key">
+              <button type="button" :disabled="detailPending" @click="openDetails('paidAmount', { categoryId: item.key })">
+                <span class="rank-name">{{ item.label }}</span><strong class="num">{{ money(item.value) }}</strong>
+              </button>
+            </li>
+          </ol>
+          <p v-if="!result.categoryRanking.length" class="hint">暂无排行数据。</p>
         </section>
-        <section aria-label="商品排行">
-          <h3>商品排行</h3>
-          <ol><li v-for="item in result.productRanking" :key="item.key">
-            <button type="button" :disabled="detailPending" @click="openDetails('paidAmount', { skuId: item.key })">
-              <span>{{ item.label }}</span><strong>{{ money(item.value) }}</strong>
-            </button>
-          </li></ol>
+        <section class="panel" aria-label="商品排行">
+          <div class="panel-head"><h3>商品排行</h3><span class="hint">按实付金额</span></div>
+          <ol class="rank-list">
+            <li v-for="item in result.productRanking" :key="item.key">
+              <button type="button" :disabled="detailPending" @click="openDetails('paidAmount', { skuId: item.key })">
+                <span class="rank-name">{{ item.label }}</span><strong class="num">{{ money(item.value) }}</strong>
+              </button>
+            </li>
+          </ol>
+          <p v-if="!result.productRanking.length" class="hint">暂无排行数据。</p>
         </section>
       </div>
     </template>
-    <p v-if="detailPending" role="status">正在读取明细…</p>
+
+    <p v-if="detailPending" class="status" role="status">正在读取明细…</p>
     <p v-if="detailError" class="error" role="alert">{{ detailError }}</p>
-    <section v-if="detail" aria-label="交易明细">
-      <h3>交易明细</h3>
-      <p>{{ metricNames[metric as keyof typeof metricNames] }} · 规则版本 {{ detail.ruleVersion }}</p>
+    <section v-if="detail" class="panel detail-panel" aria-label="交易明细">
+      <div class="panel-head">
+        <h3>交易明细</h3>
+        <span class="hint">{{ metricNames[metric as keyof typeof metricNames] }} · 规则版本 {{ detail.ruleVersion }}</span>
+      </div>
       <ElTable :data="detail.items" empty-text="暂无数据">
-        <ElTableColumn prop="orderNumber" label="订单号" min-width="250" />
+        <ElTableColumn prop="orderNumber" label="订单号" min-width="240" />
         <ElTableColumn prop="productName" label="成交商品" min-width="120" />
         <ElTableColumn prop="categoryName" label="成交品类" width="95" />
         <ElTableColumn prop="quantity" label="数量" width="70" />
@@ -208,40 +270,73 @@ onMounted(() => Promise.all([loadOptions(), query()]));
         </ElTableColumn>
       </ElTable>
       <div class="pagination">
-        <button :disabled="detailPending || detail.offset === 0" @click="nextPage(Math.max(0, detail.offset - detail.limit))">上一页</button>
-        <span>第 {{ Math.floor(detail.offset / detail.limit) + 1 }} 页</span>
-        <button :disabled="detailPending || !detail.hasMore" @click="nextPage(detail.offset + detail.limit)">下一页</button>
+        <button type="button" class="ghost" :disabled="detailPending || detail.offset === 0" @click="nextPage(Math.max(0, detail.offset - detail.limit))">上一页</button>
+        <span class="hint">第 {{ Math.floor(detail.offset / detail.limit) + 1 }} 页</span>
+        <button type="button" class="ghost" :disabled="detailPending || !detail.hasMore" @click="nextPage(detail.offset + detail.limit)">下一页</button>
       </div>
     </section>
   </section>
 </template>
 
 <style scoped>
-.analytics { margin-top: 1.5rem; }
-.filters { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; padding: 1rem; border: 1px solid #c5d3df; }
-select { padding: .72rem; background: #fff; color: #202b2b; border: 1px solid #829593; font: inherit; min-width: 8rem; }
-.checkbox { display: flex; align-items: center; padding-bottom: .7rem; gap: .4rem; }
-.checkbox input { width: auto; }
-.query-status { color: #465665; font-size: .85rem; margin: 1rem 0; }
-.query-status p { margin: .2rem 0; }
-.metrics { display: grid; grid-template-columns: repeat(4, 1fr); border-block: 1px solid #c5d3df; margin-top: 1rem; }
-.metrics > div { padding: 1.15rem .6rem; }
-.metrics p { margin: 0 0 .5rem; }
-.metrics strong { display: block; font-size: clamp(1.3rem, 2.5vw, 2rem); color: #183e65; }
-.metrics button { margin-top: .75rem; background: transparent; color: #284d77; padding: .35rem 0; border: 0; text-decoration: underline; }
-.charts { display: grid; grid-template-columns: 2fr 1fr; gap: 1.5rem; }
-.charts > section { min-width: 0; }
-.charts > section:last-child { grid-column: 1 / -1; }
-.charts ol { list-style: none; padding: 0; }
-.charts li + li { border-top: 1px solid #c5d3df; }
-.charts li button { display: flex; justify-content: space-between; gap: 1rem; width: 100%; color: #202b2b; background: #edf2f6; border: 0; }
-.day-links { display: flex; flex-wrap: wrap; gap: .5rem; }
-.day-links button { background: transparent; color: #284d77; padding: .25rem; border: 0; text-decoration: underline; }
-.pagination { display: flex; gap: 1rem; justify-content: end; align-items: center; margin-top: 1rem; }
-.empty { padding: 1rem; background: #edf2f6; }
-@media (max-width: 700px) {
-  .metrics { grid-template-columns: 1fr 1fr; }
-  .charts { grid-template-columns: 1fr; }
-  .filters label { width: 100%; }
+.page { display: flex; flex-direction: column; gap: 16px; padding-bottom: 24px; }
+.page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.page-head h2 { margin: 0; font-size: 22px; }
+.sub { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
+.head-actions { display: flex; gap: 8px; }
+.filters { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 14px 16px; }
+.filters fieldset { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.filters legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.filters label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); }
+.filters label.checkbox { flex-direction: row; align-items: center; gap: 6px; padding-bottom: 9px; }
+.filters label.checkbox input { width: auto; }
+.filters select, .filters input[type='date'] {
+  height: 36px; min-width: 140px; padding: 0 10px; font-size: 13px; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm);
+}
+.filters > fieldset > button { margin-left: auto; }
+.primary { height: 36px; padding: 0 16px; font-size: 13px; color: var(--accent-ink); background: var(--accent); border: 0; border-radius: var(--radius-sm); }
+.primary:disabled { opacity: .5; }
+.ghost { height: 36px; padding: 0 14px; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.ghost:disabled { opacity: .5; }
+.link { padding: 0; font-size: 12px; color: var(--accent); background: none; border: 0; }
+.status-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+.status-strip .spacer { flex: 1; }
+.status { margin: 0; color: var(--muted); font-size: 13px; }
+.error { margin: 0; padding: 10px 12px; color: var(--err); background: color-mix(in srgb, var(--err) 8%, #fff); border-radius: var(--radius-sm); font-size: 13px; }
+.error-block { display: flex; align-items: center; gap: 12px; }
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.kpi { display: flex; flex-direction: column; gap: 6px; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); }
+.kpi-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); }
+.kpi strong { font-size: 26px; line-height: 1.2; }
+.kpi .link { margin-top: 2px; }
+.delta { margin: 0; font-size: 12px; color: var(--muted); }
+.hint { color: var(--muted); font-size: 12px; font-weight: 400; }
+.row-main { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 14px; }
+.row-rank { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 16px; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.panel-head h3 { margin: 0; font-size: 14px; }
+.chart-panel .day-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+.rule-list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.rule-list li { display: flex; gap: 10px; }
+.rule-dot { flex: none; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--accent); }
+.rule-list b { font-size: 13px; }
+.rule-list p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+.rank-list { list-style: none; margin: 0; padding: 0; }
+.rank-list li + li { border-top: 1px solid var(--line); }
+.rank-list button { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; padding: 10px 0; background: none; border: 0; text-align: left; }
+.rank-name { font-size: 13px; }
+.rank-list strong { font-size: 13px; }
+.empty { margin: 0; padding: 12px 14px; color: var(--muted); background: var(--surface); border: 1px dashed var(--line); border-radius: var(--radius-md); }
+.pagination { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 12px; }
+@media (max-width: 1100px) {
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .row-main { grid-template-columns: 1fr; }
+}
+@media (max-width: 760px) {
+  .row-rank { grid-template-columns: 1fr; }
+  .filters label, .filters select, .filters input[type='date'] { width: 100%; }
+  .filters > fieldset > button { margin-left: 0; width: 100%; }
 }
 </style>
