@@ -5,6 +5,9 @@ import {
   getTrade, postTrade, statusText, TradeError, yuan, type Address, type Checkout,
   type OrderDetail, type OrderSummary, type Sku,
 } from '../shared/trade-client';
+import type { Session } from '../shared/session-client';
+
+defineProps<{ session: Session; signOut: () => Promise<void> }>();
 
 const ordersPath = '/api/customer/orders';
 const catalog = ref<Sku[]>([]);

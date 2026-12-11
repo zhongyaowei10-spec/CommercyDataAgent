@@ -3,10 +3,10 @@ $root = Split-Path -Parent $PSScriptRoot
 $env:JAVA_HOME = 'C:\Users\wodoux\.jdks\jdk-21.0.13.1+2'
 Push-Location $root
 try {
-  pnpm --dir frontend build; if ($LASTEXITCODE -ne 0) { throw 'frontend build failed' }
-  & .\backend\mvnw.cmd -f backend/pom.xml -q -DskipTests package; if ($LASTEXITCODE -ne 0) { throw 'package failed' }
   $listener = Get-NetTCPConnection -LocalPort 18090 -State Listen -ErrorAction SilentlyContinue
   if ($listener) { Stop-Process -Id $listener.OwningProcess -Force; Start-Sleep 2 }
+  pnpm --dir frontend build; if ($LASTEXITCODE -ne 0) { throw 'frontend build failed' }
+  & .\backend\mvnw.cmd -f backend/pom.xml -q -DskipTests package; if ($LASTEXITCODE -ne 0) { throw 'package failed' }
   Start-Process -FilePath "$env:JAVA_HOME\bin\java.exe" -ArgumentList @(
     '-jar','backend/target/commerce-dataagent-0.1.0-SNAPSHOT.jar','--server.port=18090',
     '--spring.profiles.active=demo,knowledge-index-test,agent-model-test',

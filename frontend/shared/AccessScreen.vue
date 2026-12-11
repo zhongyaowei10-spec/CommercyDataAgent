@@ -9,7 +9,9 @@ const password = ref('');
 const current = ref<Session | null>(null);
 const pending = ref(true);
 const error = ref('');
-const title = computed(() => props.area === 'shop' ? 'CommerceDataAgent 商城' : 'CommerceDataAgent 管理后台');
+const title = computed(() => props.area === 'shop' ? '欢迎回到橙意集市' : '登录橙意工作台');
+const brand = computed(() => props.area === 'shop' ? '橙意集市' : '橙意·工作台');
+const tagline = computed(() => props.area === 'shop' ? '把日常用品做成值得长期使用的东西' : 'Commerce Data Agent');
 const allowed = computed(() => current.value &&
   (props.area === 'shop' ? current.value.role === 'CUSTOMER' : current.value.role !== 'CUSTOMER'));
 const roleNames = { CUSTOMER: '顾客', OPERATOR: '运营人员', ADMIN: '管理员' };
@@ -48,78 +50,197 @@ async function signOut() {
 
 <template>
   <main class="access" :class="area">
-    <section class="panel" :class="{ workspace: allowed }" aria-labelledby="page-title">
-      <h1 id="page-title">{{ title }}</h1>
+    <template v-if="current && allowed">
+      <slot :session="current" :sign-out="signOut" />
+    </template>
+
+    <section v-else class="card" aria-labelledby="page-title">
+      <div class="brand">
+        <span class="mark" aria-hidden="true">橙</span>
+        <div>
+          <b>{{ brand }}</b>
+          <span>{{ tagline }}</span>
+        </div>
+      </div>
 
       <template v-if="current">
-        <p>{{ current.username }} · {{ roleNames[current.role] }}</p>
-        <p v-if="!allowed">
-          请用对应身份登录此入口，或切换到
-          <a :href="area === 'shop' ? '/admin/' : '/shop/'">
-            {{ area === 'shop' ? '管理后台' : '商城' }}
-          </a>。
+        <h1 id="page-title">这个入口不对你开放</h1>
+        <p class="hint">
+          {{ current.username }} · {{ roleNames[current.role] }}。请用对应身份登录，或切换到
+          <a :href="area === 'shop' ? '/admin/' : '/shop/'">{{ area === 'shop' ? '管理后台' : '商城' }}</a>。
         </p>
-        <p v-else-if="area === 'admin'">
-          {{ current.role === 'ADMIN' ? '可以处理履约、使用经营问数及管理知识发布。' : '可以处理履约和使用经营问数。' }}
-        </p>
-        <button type="button" :disabled="pending" @click="signOut">退出登录</button>
-        <slot v-if="allowed" :session="current"></slot>
+        <button class="ghost" type="button" :disabled="pending" @click="signOut">退出登录</button>
       </template>
 
-      <form v-else @submit.prevent="signIn">
-        <label>
-          用户名
-          <input v-model="username" name="username" autocomplete="username" required>
-        </label>
-        <label>
-          密码
-          <input v-model="password" name="password" type="password" autocomplete="current-password" required>
-        </label>
-        <button :disabled="pending" type="submit">{{ pending ? '请稍候…' : '登录' }}</button>
-      </form>
+      <template v-else>
+        <h1 id="page-title">登录</h1>
+        <p class="hint">{{ area === 'shop' ? '登录后可下单、查看订单与申请退款。' : '管理员与运营人员登录后进入工作台。' }}</p>
+        <form @submit.prevent="signIn">
+          <label>
+            用户名
+            <input v-model="username" name="username" autocomplete="username" required>
+          </label>
+          <label>
+            密码
+            <input v-model="password" name="password" type="password" autocomplete="current-password" required>
+          </label>
+          <button :disabled="pending" type="submit">{{ pending ? '请稍候…' : '登录' }}</button>
+        </form>
+        <p class="switch">
+          {{ area === 'shop' ? '管理后台入口' : '商城入口' }}
+          <a :href="area === 'shop' ? '/admin/' : '/shop/'">{{ area === 'shop' ? '前往工作台' : '前往商城' }}</a>
+        </p>
+      </template>
 
       <p v-if="error" class="error" role="alert">{{ error }}</p>
     </section>
   </main>
 </template>
 
-<style>
-* { box-sizing: border-box; }
-body {
-  margin: 0;
-  font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
-  color: #202b2b;
-}
+<style scoped>
 .access {
-  --accent: #215c52;
-  --surface: #f4f3ec;
-  display: grid;
   min-height: 100vh;
+  display: grid;
   place-items: center;
-  padding: 1.25rem;
+  padding: 32px 20px;
+  background:
+    radial-gradient(900px 420px at 12% -10%, var(--accent-soft), transparent 70%),
+    radial-gradient(700px 380px at 100% 100%, var(--accent-soft), transparent 65%),
+    var(--bg);
+}
+
+.card {
+  width: min(100%, 420px);
+  padding: 34px 32px 30px;
   background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
 }
-.access.admin {
-  --accent: #284d77;
-  --surface: #edf2f6;
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 22px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid var(--line);
 }
-.panel {
-  width: min(100%, 28rem);
-  padding: clamp(1.5rem, 5vw, 2.75rem);
+
+.mark {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.brand b {
+  display: block;
+  font-size: 17px;
+  letter-spacing: .01em;
+}
+
+.brand div span {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+h1 {
+  margin: 0 0 6px;
+  font-size: 22px;
+  line-height: 1.3;
+}
+
+.hint {
+  margin: 0 0 20px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+form,
+label {
+  display: grid;
+}
+
+form {
+  gap: 14px;
+}
+
+label {
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+input {
+  height: 44px;
+  padding: 0 12px;
+  font: inherit;
+  color: var(--ink);
   background: #fff;
-  border: 1px solid #c9d5d3;
-  border-top: 4px solid var(--accent);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  transition: border-color .15s, box-shadow .15s;
 }
-.panel.workspace { width: min(100%, 68rem); align-self: start; }
-h1 { margin: 0 0 1.25rem; font-size: 1.5rem; line-height: 1.4; }
-p { line-height: 1.6; }
-form, label { display: grid; gap: 0.6rem; }
-form { gap: 1rem; }
-input, button { padding: 0.72rem; font: inherit; }
-input { width: 100%; border: 1px solid #829593; }
-button { color: #fff; background: var(--accent); border: 1px solid var(--accent); cursor: pointer; }
-button:disabled { opacity: 0.7; cursor: wait; }
-a { color: var(--accent); }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.error { color: #9b2b2b; }
+
+input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+button {
+  height: 44px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border: 0;
+  border-radius: var(--radius-md);
+  transition: filter .15s;
+}
+
+button:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+button:disabled {
+  opacity: .65;
+}
+
+button.ghost {
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--line);
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.switch {
+  margin: 18px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.error {
+  margin: 16px 0 0;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--err);
+  background: color-mix(in srgb, var(--err) 8%, #fff);
+  border-radius: var(--radius-sm);
+}
 </style>
