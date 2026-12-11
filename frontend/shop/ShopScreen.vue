@@ -269,7 +269,8 @@ function updateOrder(number: string, action: 'pay' | 'close' | 'receive' | 'refu
 
 .product-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(216px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(220px, 260px));
+  justify-content: start;
   gap: 18px;
 }
 
@@ -474,7 +475,25 @@ button {
   border-radius: var(--radius-sm);
 }
 
-@media (min-width: 1024px) {
+@media (max-width: 1023px) and (min-width: 641px) {
+  .product-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .product-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .block-head {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+}
+
+@media (min-width: 1280px) {
   .shop-body {
     grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
   }

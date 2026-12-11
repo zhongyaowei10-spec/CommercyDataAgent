@@ -33,6 +33,7 @@ const week = (() => {
         <template v-for="item in items" :key="item.key">
           <button v-if="!item.adminOnly || role === 'ADMIN'" type="button"
             :aria-current="active === item.key ? 'page' : undefined"
+            :aria-label="item.label" :title="item.label"
             @click="$emit('navigate', item.key)">
           <svg v-if="item.icon === 'clipboard'" viewBox="0 0 24 24" aria-hidden="true">
             <rect x="5" y="4" width="14" height="17" rx="2" />
@@ -49,7 +50,7 @@ const week = (() => {
             <path d="M4 16V8l4 3 4-6 4 6 4-3v8" />
             <path d="M4 20h16" />
           </svg>
-          {{ item.label }}
+          <span class="label">{{ item.label }}</span>
           </button>
         </template>
       </nav>
@@ -60,7 +61,7 @@ const week = (() => {
           <circle cx="12" cy="12" r="3" />
           <path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6" />
         </svg>
-        系统设置
+        <span class="label">系统设置</span>
       </button>
 
       <div class="who">
@@ -337,7 +338,67 @@ nav button[aria-current="page"] {
   min-width: 0;
 }
 
-@media (max-width: 980px) {
+@media (max-width: 1200px) {
+  .admin-shell {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+
+  .rail {
+    padding: 14px 8px;
+    align-items: stretch;
+  }
+
+  .rail-brand {
+    display: grid;
+    place-items: center;
+    padding: 2px 0 16px;
+  }
+
+  .rail-brand :deep(.text) {
+    display: none;
+  }
+
+  .group {
+    display: none;
+  }
+
+  nav button,
+  .setting {
+    justify-content: center;
+    gap: 0;
+    padding: 11px 0;
+  }
+
+  .label {
+    display: none;
+  }
+
+  .who {
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 0 0;
+  }
+
+  .who div {
+    display: none;
+  }
+
+  .out {
+    margin-left: 0;
+    font-size: 10px;
+    padding: 2px 6px;
+  }
+
+  .workbench {
+    padding: 14px 20px 32px;
+  }
+
+  .find {
+    width: 200px;
+  }
+}
+
+@media (max-width: 900px) {
   .admin-shell {
     grid-template-columns: 1fr;
   }
@@ -348,22 +409,45 @@ nav button[aria-current="page"] {
     flex-direction: row;
     align-items: center;
     flex-wrap: wrap;
+    padding: 8px 12px;
   }
 
   .rail-brand,
   .group,
-  .who {
+  .who,
+  .setting {
     display: none;
   }
 
   nav {
     display: flex;
     gap: 2px;
+    width: 100%;
     overflow-x: auto;
   }
 
+  nav button {
+    padding: 9px 12px;
+  }
+
+  .label {
+    display: inline;
+  }
+
+  .workbench {
+    padding: 12px 16px 28px;
+  }
+
+  .topbar {
+    margin-bottom: 14px;
+  }
+
   .find {
-    width: 180px;
+    width: 160px;
+  }
+
+  .date {
+    display: none;
   }
 }
 </style>
