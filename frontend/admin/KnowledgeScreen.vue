@@ -431,8 +431,8 @@ onBeforeUnmount(() => clearInterval(polling));
 .build-version { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .build-actions { display: flex; gap: 6px; margin-top: 6px; }
 .build-actions:empty { display: none; }
-.primary { height: 34px; padding: 0 16px; font-size: 13px; color: var(--accent-ink); background: var(--accent); border: 0; border-radius: var(--radius-sm); }
-.ghost { height: 34px; padding: 0 14px; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.primary { height: 34px; padding: 0 16px; font-size: 13px; color: var(--accent-ink); background: var(--accent); border: 0; border-radius: var(--radius-pill); }
+.ghost { height: 34px; padding: 0 14px; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-pill); }
 .sm { height: 30px; padding: 0 12px; font-size: 12px; }
 .primary:disabled, .ghost:disabled { opacity: .5; }
 .form-grid fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; margin: 0; padding: 0; border: 0; min-width: 0; }

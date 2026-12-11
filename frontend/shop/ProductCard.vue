@@ -6,7 +6,7 @@ const props = defineProps<{ sku: Sku; quantity: number; disabled: boolean }>();
 const emit = defineEmits<{ 'update:quantity': [value: number]; add: [] }>();
 
 const shape = computed(() => props.sku.skuId % 4);
-const tint = computed(() => ['#f3e7da', '#f0e4ee', '#e3e9f2', '#eee8dd'][shape.value]);
+const tint = computed(() => ['#f4f4ef', '#f7f7f2', '#eef2ee', '#f4f4f0'][shape.value]);
 const tag = computed(() => (props.sku.skuId % 3 === 0 ? '限时直降' : props.sku.skuId % 3 === 1 ? '新品' : ''));
 
 function setQuantity(value: number) {
@@ -68,13 +68,12 @@ function setQuantity(value: number) {
   flex-direction: column;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   overflow: hidden;
-  transition: transform .18s ease, box-shadow .18s ease;
+  transition: box-shadow .18s ease;
 }
 
 .card:hover {
-  transform: translateY(-3px);
   box-shadow: var(--shadow-card);
 }
 
@@ -82,15 +81,16 @@ function setQuantity(value: number) {
   position: relative;
   display: grid;
   place-items: center;
-  aspect-ratio: 1 / .72;
+  aspect-ratio: 1 / .78;
+  border-bottom: 1px solid var(--line);
 }
 
 .art svg {
   width: 46%;
   max-width: 148px;
   fill: none;
-  stroke: #7a5a41;
-  stroke-width: 2.4;
+  stroke: #1c1c1c;
+  stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -99,11 +99,13 @@ function setQuantity(value: number) {
   position: absolute;
   top: 12px;
   left: 12px;
-  padding: 3px 9px;
-  font-size: 11.5px;
-  color: #fff;
-  background: var(--accent);
-  border-radius: 6px;
+  padding: 3px 11px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: .04em;
+  color: #000;
+  background: var(--accent-soft);
+  border-radius: var(--radius-pill);
 }
 
 .body {
@@ -111,14 +113,16 @@ function setQuantity(value: number) {
   flex-direction: column;
   flex: 1;
   gap: 6px;
-  padding: 14px 14px 16px;
+  padding: 16px 16px 18px;
 }
 
 h3 {
   margin: 0;
-  font-size: 14.5px;
+  font-family: var(--font-sans);
+  font-size: 15px;
   line-height: 1.45;
-  font-weight: 600;
+  font-weight: 500;
+  letter-spacing: 0;
 }
 
 .meta {
@@ -137,8 +141,9 @@ h3 {
 }
 
 .price {
-  font-size: 18px;
-  color: var(--accent);
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
 
@@ -156,9 +161,9 @@ h3 {
 .stepper {
   display: flex;
   align-items: center;
-  height: 36px;
+  height: 38px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   overflow: hidden;
   flex: none;
 }
@@ -197,19 +202,19 @@ h3 {
 
 .add {
   flex: 1;
-  height: 36px;
+  height: 38px;
   font-size: 13px;
-  font-weight: 600;
-  color: var(--accent);
-  background: var(--accent-soft);
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
-  border-radius: var(--radius-sm);
-  transition: background .15s, color .15s;
+  font-weight: 500;
+  letter-spacing: .02em;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-pill);
+  transition: opacity .15s;
 }
 
 .add:hover:not(:disabled) {
-  color: var(--accent-ink);
-  background: var(--accent);
+  opacity: .86;
 }
 
 .add:disabled {

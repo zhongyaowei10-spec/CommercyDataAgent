@@ -132,7 +132,7 @@ const week = (() => {
   margin: 14px 10px 6px;
   font-size: 11px;
   letter-spacing: .08em;
-  color: #6f7f93;
+  color: #71717a;
 }
 
 nav {
@@ -149,10 +149,10 @@ nav button,
   padding: 10px 12px;
   font-size: 13.5px;
   text-align: left;
-  color: #b9c6d6;
+  color: #d4d4d8;
   background: transparent;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--radius-pill);
   transition: background .15s, color .15s;
 }
 
@@ -170,17 +170,16 @@ nav button svg,
 
 nav button:hover {
   color: #fff;
-  background: rgba(255, 255, 255, .06);
+  background: rgba(255, 255, 255, .07);
 }
 
 nav button[aria-current="page"] {
   color: #fff;
-  background: linear-gradient(90deg, rgba(47, 109, 246, .32), rgba(47, 109, 246, .12));
-  box-shadow: inset 2px 0 0 var(--accent);
+  background: #1e2c31;
 }
 
 .setting {
-  color: #6f7f93;
+  color: #52525b;
 }
 
 .who {
@@ -189,7 +188,7 @@ nav button[aria-current="page"] {
   align-items: center;
   gap: 10px;
   padding: 12px 10px 4px;
-  border-top: 1px solid rgba(255, 255, 255, .08);
+  border-top: 1px solid #1e2c31;
 }
 
 .who div {
@@ -199,13 +198,13 @@ nav button[aria-current="page"] {
 
 .who b {
   font-size: 12.5px;
-  font-weight: 600;
-  color: #e8eef6;
+  font-weight: 500;
+  color: #fff;
 }
 
 .who small {
   font-size: 10.5px;
-  color: #7f90a4;
+  color: #71717a;
 }
 
 .avatar {
@@ -215,27 +214,27 @@ nav button[aria-current="page"] {
   height: 32px;
   flex: none;
   font-size: 13px;
-  color: #dce6f3;
-  background: #223044;
+  color: #000;
+  background: #fff;
   border-radius: 50%;
 }
 
 .avatar.small {
   width: 30px;
   height: 30px;
-  background: #dbe5f3;
-  color: #33507a;
-  font-weight: 600;
+  background: #000;
+  color: #fff;
+  font-weight: 500;
 }
 
 .out {
   margin-left: auto;
   padding: 4px 8px;
   font-size: 11px;
-  color: #8fa0b5;
+  color: #a1a1aa;
   background: transparent;
-  border: 1px solid rgba(255, 255, 255, .1);
-  border-radius: 7px;
+  border: 1px solid #3f3f46;
+  border-radius: var(--radius-pill);
 }
 
 .out:hover {
@@ -244,7 +243,7 @@ nav button[aria-current="page"] {
 
 .workbench {
   min-width: 0;
-  padding: 16px 28px 40px;
+  padding: 28px 40px 56px;
 }
 
 .topbar {
@@ -277,11 +276,11 @@ nav button[aria-current="page"] {
   align-items: center;
   gap: 8px;
   width: 260px;
-  height: 36px;
-  padding: 0 12px;
-  background: var(--surface);
+  height: 38px;
+  padding: 0 14px;
+  background: #fff;
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
 }
 
 .find svg {
@@ -304,12 +303,12 @@ nav button[aria-current="page"] {
 }
 
 .date {
-  padding: 8px 12px;
+  padding: 9px 14px;
   font-size: 12px;
-  color: #46586e;
-  background: var(--surface);
+  color: var(--ink);
+  background: #fff;
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   font-variant-numeric: tabular-nums;
 }
 

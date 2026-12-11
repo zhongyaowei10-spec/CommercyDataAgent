@@ -100,7 +100,7 @@ function change(line: CartLine, delta: number) {
   z-index: 60;
   display: flex;
   justify-content: flex-end;
-  background: rgba(29, 23, 18, .42);
+  background: rgba(0, 0, 0, .32);
   backdrop-filter: blur(2px);
 }
 
@@ -110,7 +110,8 @@ function change(line: CartLine, delta: number) {
   display: flex;
   flex-direction: column;
   background: var(--surface);
-  box-shadow: -18px 0 50px rgba(29, 23, 18, .18);
+  border-left: 1px solid var(--line);
+  box-shadow: -18px 0 50px rgba(0, 0, 0, .12);
 }
 
 header {
@@ -123,7 +124,10 @@ header {
 
 h2 {
   margin: 0;
-  font-size: 16px;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 330;
+  letter-spacing: .02em;
 }
 
 h2 small {
@@ -140,7 +144,7 @@ h2 small {
   color: var(--muted);
   background: transparent;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-pill);
 }
 
 .empty {
@@ -173,8 +177,8 @@ h2 small {
 .lines li {
   display: grid;
   gap: 10px;
-  padding: 16px 0;
-  border-bottom: 1px dashed var(--line);
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
 }
 
 .line-main {
@@ -198,9 +202,9 @@ h2 small {
 .stepper {
   display: inline-flex;
   align-items: center;
-  height: 30px;
+  height: 32px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-pill);
 }
 
 .stepper button {
@@ -218,7 +222,7 @@ h2 small {
 }
 
 .stepper button:disabled {
-  color: #c9c0b5;
+  color: #a1a1aa;
 }
 
 footer {
@@ -236,19 +240,22 @@ footer {
 }
 
 .sum b {
-  font-size: 19px;
-  color: var(--accent);
+  font-family: var(--font-sans);
+  font-size: 20px;
+  font-weight: 550;
+  color: var(--ink);
 }
 
 .checkout {
   width: 100%;
   height: 46px;
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 500;
+  letter-spacing: .02em;
   color: var(--accent-ink);
   background: var(--accent);
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 
 .checkout:disabled {

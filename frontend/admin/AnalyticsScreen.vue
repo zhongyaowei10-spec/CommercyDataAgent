@@ -295,9 +295,9 @@ onMounted(() => Promise.all([loadOptions(), query()]));
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm);
 }
 .filters > fieldset > button { margin-left: auto; }
-.primary { height: 36px; padding: 0 16px; font-size: 13px; color: var(--accent-ink); background: var(--accent); border: 0; border-radius: var(--radius-sm); }
+.primary { height: 36px; padding: 0 16px; font-size: 13px; color: var(--accent-ink); background: var(--accent); border: 0; border-radius: var(--radius-pill); }
 .primary:disabled { opacity: .5; }
-.ghost { height: 36px; padding: 0 14px; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.ghost { height: 36px; padding: 0 14px; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-pill); }
 .ghost:disabled { opacity: .5; }
 .link { padding: 0; font-size: 12px; color: var(--accent); background: none; border: 0; }
 .status-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }

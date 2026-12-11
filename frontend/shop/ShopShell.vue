@@ -58,7 +58,8 @@ const categories = ['家居生活', '数码影音', '服饰鞋包', '食品生�
       <div class="wrap">
         <div>
           <b>橙意集市</b>
-          <p>把日常用品做成值得长期使用的东西。自营仓储，顺丰发货，售后无忧。</p>
+          <p>把日常用品做成值得长期使用的东西。</p>
+          <p class="fine">自营仓储 · 顺丰发货 · 售后无忧</p>
         </div>
         <div>
           <b>购物指南</b>
@@ -98,13 +99,15 @@ const categories = ['家居生活', '数码影音', '服饰鞋包', '食品生�
 }
 
 .utility {
-  background: #1d1712;
-  color: #cbbfb4;
+  background: var(--bg);
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
   font-size: 12px;
+  letter-spacing: .02em;
 }
 
 .utility .wrap {
-  height: 32px;
+  height: 36px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -129,24 +132,25 @@ const categories = ['家居生活', '数码影音', '服饰鞋包', '食品生�
 
 .utility a:hover,
 .utility button:hover {
-  color: #fff;
+  color: var(--ink);
 }
 
 .who {
-  color: #fff;
+  color: var(--ink);
+  font-weight: 500;
 }
 
 .masthead {
   position: sticky;
   top: 0;
   z-index: 20;
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  background: color-mix(in srgb, #ffffff 94%, transparent);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--line);
 }
 
 .masthead .wrap {
-  height: 76px;
+  height: 84px;
   display: flex;
   align-items: center;
   gap: 28px;
@@ -155,12 +159,12 @@ const categories = ['家居生活', '数码影音', '服饰鞋包', '食品生�
 .search {
   flex: 1;
   display: flex;
-  max-width: 640px;
-  height: 42px;
+  max-width: 620px;
+  height: 44px;
   padding: 3px;
   background: #fff;
-  border: 1.5px solid var(--accent);
-  border-radius: 999px;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius-pill);
 }
 
 .search input {
@@ -175,12 +179,13 @@ const categories = ['家居生活', '数码影音', '服饰鞋包', '食品生�
 }
 
 .search button {
-  padding: 0 22px;
+  padding: 0 24px;
   font-size: 13.5px;
+  font-weight: 500;
   color: var(--accent-ink);
   background: var(--accent);
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 
 .cart {
@@ -188,13 +193,20 @@ const categories = ['家居生活', '数码影音', '服饰鞋包', '食品生�
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 40px;
-  padding: 0 16px;
+  height: 44px;
+  padding: 0 20px;
   font-size: 13.5px;
+  font-weight: 500;
   color: var(--ink);
   background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 999px;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius-pill);
+  transition: background .15s, color .15s;
+}
+
+.cart:hover {
+  color: #fff;
+  background: var(--ink);
 }
 
 .cart svg {
@@ -213,14 +225,15 @@ const categories = ['家居生活', '数码影音', '服饰鞋包', '食品生�
   place-items: center;
   font-size: 11px;
   font-weight: 600;
-  color: #fff;
-  background: var(--accent);
-  border-radius: 999px;
+  color: #000;
+  background: var(--accent-soft);
+  border: 1px solid #000;
+  border-radius: var(--radius-pill);
 }
 
 .cats {
   border-bottom: 1px solid var(--line);
-  background: var(--surface);
+  background: #fff;
 }
 
 .cats .wrap {
@@ -235,35 +248,35 @@ const categories = ['家居生活', '数码影音', '服饰鞋包', '食品生�
 .cats a,
 .cats .all {
   flex: none;
-  padding: 7px 14px;
+  padding: 7px 15px;
   font-size: 13px;
   color: var(--ink);
   text-decoration: none;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   white-space: nowrap;
 }
 
 .cats .all {
-  color: var(--accent);
-  background: var(--accent-soft);
-  font-weight: 600;
+  color: #fff;
+  background: var(--ink);
+  font-weight: 500;
 }
 
 .cats a:hover {
-  background: var(--bg);
+  background: #f4f4ef;
 }
 
 .body {
   flex: 1;
-  padding: 28px 0 56px;
+  padding: 40px 0 72px;
 }
 
 .footer {
   margin-top: auto;
-  padding: 40px 0 18px;
-  color: #b8aca1;
-  background: #1d1712;
-  font-size: 12.5px;
+  padding: 64px 0 24px;
+  color: #a1a1aa;
+  background: #000;
+  font-size: 13px;
 }
 
 .footer .wrap:first-child {
@@ -272,11 +285,24 @@ const categories = ['家居生活', '数码影音', '服饰鞋包', '食品生�
   gap: 40px;
 }
 
+.footer p {
+  margin: 0;
+  line-height: 1.75;
+}
+
+.footer .fine {
+  margin-top: 6px;
+  color: #71717a;
+}
+
 .footer b {
   display: block;
-  margin-bottom: 12px;
-  font-size: 13px;
-  color: #f3ece4;
+  margin-bottom: 14px;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: .04em;
+  color: #fff;
 }
 
 .footer p {
@@ -297,11 +323,12 @@ const categories = ['家居生活', '数码影音', '服饰鞋包', '食品生�
 }
 
 .legal {
-  margin-top: 32px;
-  padding-top: 16px;
-  border-top: 1px solid #33291f;
-  color: #8c7f73;
-  font-size: 11.5px;
+  margin-top: 40px;
+  padding-top: 18px;
+  border-top: 1px solid #1e2c31;
+  color: #71717a;
+  font-size: 12px;
+  letter-spacing: .02em;
 }
 
 @media (max-width: 900px) {

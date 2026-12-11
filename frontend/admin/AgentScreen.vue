@@ -245,9 +245,9 @@ onMounted(async () => {
 .composer { display: flex; gap: 10px; align-items: flex-end; padding: 12px 14px; border-top: 1px solid var(--line); background: var(--surface); }
 .composer textarea { flex: 1; min-height: 44px; max-height: 120px; padding: 10px 12px; font: inherit; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); resize: none; }
 .composer textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
-.primary { height: 44px; padding: 0 18px; font-size: 13px; color: var(--accent-ink); background: var(--accent); border: 0; border-radius: var(--radius-sm); }
+.primary { height: 44px; padding: 0 18px; font-size: 13px; color: var(--accent-ink); background: var(--accent); border: 0; border-radius: var(--radius-pill); }
 .primary:disabled { opacity: .55; }
-.ghost { height: 34px; padding: 0 14px; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.ghost { height: 34px; padding: 0 14px; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-pill); }
 .sm { height: 30px; padding: 0 12px; font-size: 12px; }
 .ghost:disabled { opacity: .55; }
 .busy { margin: 0; color: var(--muted); font-size: 12px; }

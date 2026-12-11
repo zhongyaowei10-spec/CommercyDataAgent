@@ -24,6 +24,11 @@ const pending = ref(true);
 const error = ref('');
 const cartOpen = ref(false);
 const checkoutCard = ref<HTMLElement | null>(null);
+const catalogSection = ref<HTMLElement | null>(null);
+
+function scrollToCatalog() {
+  catalogSection.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
 
 const statusTone: Record<OrderStatus, 'ok' | 'warn' | 'err' | 'info'> = {
   PENDING_PAYMENT: 'warn',
@@ -148,8 +153,27 @@ function updateOrder(number: string, action: 'pay' | 'close' | 'receive' | 'refu
 
 <template>
   <ShopShell :session="session" :cart-count="items.length" @open-cart="cartOpen = true" @sign-out="signOut">
+    <section class="hero">
+      <div class="hero-copy">
+        <span class="eyebrow">2026 秋季 · 日常器物</span>
+        <h1>把家，住成<br>喜欢的样子。</h1>
+        <p>实木餐椅、云朵落地灯、手作器皿。每周上新，满 ¥99 包邮，7 天无理由退换。</p>
+        <div class="hero-actions">
+          <button type="button" class="solid" @click="scrollToCatalog">选购今日特惠</button>
+          <button type="button" class="outline">领 ¥30 新人券</button>
+        </div>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <svg viewBox="0 0 200 200">
+          <path d="M52 88h96M58 88v76M142 88v76M58 124h84M48 70h104M62 70V54h76v16" />
+        </svg>
+        <span class="eyebrow">本周推荐</span>
+        <b>收纳，是一种秩序。</b>
+        <small>棉麻收纳篮 · 家居生活</small>
+      </div>
+    </section>
     <div class="shop-body">
-      <section class="catalog" aria-label="选购商品">
+      <section ref="catalogSection" class="catalog" aria-label="选购商品">
         <div class="block-head">
           <h2>今日特惠</h2>
           <span class="muted">限时 24 小时 · 每日 10:00 更新</span>
@@ -232,6 +256,129 @@ function updateOrder(number: string, action: 'pay' | 'close' | 'receive' | 'refu
 </template>
 
 <style scoped>
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr);
+  gap: 40px;
+  align-items: stretch;
+  margin: 0 0 56px;
+  padding: 8px 0 0;
+}
+
+.hero-copy {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 20px;
+  padding: 24px 0;
+}
+
+.hero h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(40px, 4.6vw, 68px);
+  font-weight: 330;
+  line-height: 1.06;
+  letter-spacing: .012em;
+  color: var(--ink);
+}
+
+.hero p {
+  max-width: 460px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--muted);
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.hero-actions button {
+  height: 48px;
+  padding: 0 28px;
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: .02em;
+  border-radius: var(--radius-pill);
+}
+
+.hero-actions .solid {
+  color: var(--accent-ink);
+  background: var(--accent);
+  border: 1px solid var(--accent);
+}
+
+.hero-actions .solid:hover {
+  opacity: .86;
+}
+
+.hero-actions .outline {
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--ink);
+}
+
+.hero-actions .outline:hover {
+  color: #fff;
+  background: var(--ink);
+}
+
+.hero-art {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 10px;
+  min-height: 300px;
+  padding: 28px;
+  background: var(--accent-soft);
+  border-radius: var(--radius-lg);
+}
+
+.hero-art svg {
+  position: absolute;
+  top: 34px;
+  right: 14px;
+  width: 52%;
+  max-width: 280px;
+  fill: none;
+  stroke: #000;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: .9;
+}
+
+.hero-art .eyebrow {
+  position: relative;
+  margin-bottom: auto;
+  color: #043b22;
+}
+
+.hero-art b,
+.hero-art small {
+  position: relative;
+}
+
+.hero-art b {
+  font-family: var(--font-display);
+  font-size: clamp(24px, 2.2vw, 32px);
+  font-weight: 330;
+  letter-spacing: .02em;
+  color: #043b22;
+}
+
+.hero-art small {
+  font-size: 12.5px;
+  color: #2f6b4b;
+}
+
 .shop-body {
   display: grid;
   gap: 32px;
@@ -248,19 +395,10 @@ function updateOrder(number: string, action: 'pay' | 'close' | 'receive' | 'refu
 
 .block-head h2 {
   margin: 0;
-  font-size: 19px;
-  letter-spacing: .01em;
-}
-
-.block-head h2::before {
-  content: "";
-  display: inline-block;
-  width: 4px;
-  height: 16px;
-  margin-right: 9px;
-  vertical-align: -1px;
-  background: var(--accent);
-  border-radius: 2px;
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 330;
+  letter-spacing: .02em;
 }
 
 .block-head .muted {
@@ -271,7 +409,7 @@ function updateOrder(number: string, action: 'pay' | 'close' | 'receive' | 'refu
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 260px));
   justify-content: start;
-  gap: 18px;
+  gap: 20px;
 }
 
 .orders {
@@ -302,7 +440,7 @@ function updateOrder(number: string, action: 'pay' | 'close' | 'receive' | 'refu
 }
 
 .order-link:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+  border-color: var(--ink);
 }
 
 .order-link .row {
@@ -344,7 +482,7 @@ function updateOrder(number: string, action: 'pay' | 'close' | 'receive' | 'refu
 
 .skeleton {
   height: 76px;
-  background: linear-gradient(90deg, #f1ece5 25%, #faf7f2 37%, #f1ece5 63%);
+  background: linear-gradient(90deg, #f4f4ef 25%, #fbfbf5 37%, #f4f4ef 63%);
   background-size: 400% 100%;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
@@ -358,15 +496,17 @@ function updateOrder(number: string, action: 'pay' | 'close' | 'receive' | 'refu
 
 .order-detail {
   margin-top: 16px;
-  padding: 18px;
+  padding: 20px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
 }
 
 .order-detail h3 {
-  margin: 0 0 12px;
-  font-size: 15px;
+  margin: 0 0 14px;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 330;
 }
 
 .trade-total {
@@ -381,11 +521,11 @@ function updateOrder(number: string, action: 'pay' | 'close' | 'receive' | 'refu
 }
 
 .checkout {
-  margin-top: 36px;
-  padding: 24px;
+  margin-top: 48px;
+  padding: 28px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   scroll-margin: 100px;
 }
 
@@ -424,8 +564,10 @@ input:focus {
 }
 
 .checkout .trade-total strong {
-  font-size: 20px;
-  color: var(--accent);
+  font-family: var(--font-sans);
+  font-size: 22px;
+  font-weight: 550;
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
 
@@ -437,12 +579,13 @@ button {
 .checkout .trade-total button {
   height: 44px;
   padding: 0 34px;
-  font-size: 14.5px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: .02em;
   color: var(--accent-ink);
   background: var(--accent);
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 
 .checkout .trade-total button:disabled {
@@ -451,13 +594,20 @@ button {
 
 .order-detail button,
 .order-detail form button {
-  height: 36px;
-  padding: 0 16px;
+  height: 38px;
+  padding: 0 20px;
   font-size: 13px;
-  color: var(--accent);
-  background: var(--accent-soft);
-  border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
-  border-radius: var(--radius-sm);
+  font-weight: 500;
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius-pill);
+}
+
+.order-detail button:hover,
+.order-detail form button:hover {
+  color: #fff;
+  background: var(--ink);
 }
 
 .order-detail form {
@@ -478,6 +628,18 @@ button {
 @media (max-width: 1279px) {
   .order-list {
     grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  }
+}
+
+@media (max-width: 1023px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    margin-bottom: 40px;
+  }
+
+  .hero-art {
+    min-height: 170px;
   }
 }
 

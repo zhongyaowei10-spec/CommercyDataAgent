@@ -167,8 +167,8 @@ tbody tr:last-child td { border-bottom: 0; }
 tbody tr.on td { background: var(--accent-soft); }
 .right { text-align: right; }
 .order-no { padding: 0; font-size: 12.5px; color: var(--accent); background: none; border: 0; text-align: left; }
-.ghost { height: 34px; padding: 0 14px; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); }
-.primary { height: 34px; padding: 0 16px; font-size: 13px; color: var(--accent-ink); background: var(--accent); border: 0; border-radius: var(--radius-sm); }
+.ghost { height: 34px; padding: 0 14px; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-pill); }
+.primary { height: 34px; padding: 0 16px; font-size: 13px; color: var(--accent-ink); background: var(--accent); border: 0; border-radius: var(--radius-pill); }
 .primary:disabled, .ghost:disabled { opacity: .5; }
 .action-form, .review { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
 .action-form label, .review label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); }

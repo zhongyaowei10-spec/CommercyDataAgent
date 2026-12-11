@@ -23,21 +23,29 @@ function draw() {
     xAxis: {
       type: 'category',
       data: props.points.map(point => point.label),
-      axisLine: { lineStyle: { color: '#d8e0ea' } },
+      axisLine: { lineStyle: { color: '#e4e4e7' } },
       axisTick: { show: false },
-      axisLabel: { color: '#7a8699', fontSize: 11 },
+      axisLabel: { color: '#71717a', fontSize: 11 },
     },
     yAxis: {
       type: 'value',
       min: 0,
-      splitLine: { lineStyle: { color: '#eef2f7', type: 'dashed' } },
-      axisLabel: { color: '#7a8699', fontSize: 11 },
+      splitLine: { lineStyle: { color: '#f0f0ec', type: 'solid' } },
+      axisLabel: { color: '#71717a', fontSize: 11 },
     },
     series: [{
       type: 'bar',
-      data: props.points.map(point => point.value),
+      data: props.points.map(point => ({
+        value: point.value,
+        itemStyle: {
+          color: point.value === Math.max(...props.points.map(entry => entry.value)) ? '#c1fbd4' : '#000',
+          borderColor: '#000',
+          borderWidth: point.value === Math.max(...props.points.map(entry => entry.value)) ? 1 : 0,
+          borderRadius: [3, 3, 0, 0],
+        },
+      })),
       barMaxWidth: 26,
-      itemStyle: { color: '#2f6df6', borderRadius: [4, 4, 0, 0] },
+      itemStyle: { borderRadius: [3, 3, 0, 0] },
     }],
   });
 }

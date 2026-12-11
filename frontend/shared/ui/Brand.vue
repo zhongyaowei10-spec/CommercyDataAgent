@@ -27,19 +27,21 @@ defineProps<{ name: string; sub?: string; tone: 'shop' | 'admin' }>();
   height: 40px;
   display: grid;
   place-items: center;
-  border-radius: 12px;
+  border-radius: 10px;
+  font-family: var(--font-display);
   font-size: 19px;
-  font-weight: 700;
+  font-weight: 400;
   color: #fff;
+  background: #000;
 }
 
 .brand.shop .mark {
-  background: var(--accent);
+  background: #000;
 }
 
 .brand.admin .mark {
-  background: var(--accent);
-  border-radius: 10px;
+  color: #000;
+  background: #fff;
 }
 
 .text {
@@ -48,22 +50,27 @@ defineProps<{ name: string; sub?: string; tone: 'shop' | 'admin' }>();
 }
 
 b {
-  font-size: 17px;
-  letter-spacing: .01em;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 400;
+  letter-spacing: .02em;
 }
 
 .brand.admin b {
   font-size: 16px;
   color: #fff;
+  font-weight: 400;
 }
 
 small {
   margin-top: 2px;
   font-size: 11.5px;
+  font-weight: 400;
+  letter-spacing: .04em;
   color: var(--muted);
 }
 
 .brand.admin small {
-  color: #9fb0c4;
+  color: #a1a1aa;
 }
 </style>
