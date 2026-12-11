@@ -8,6 +8,7 @@ try {
   pnpm --dir frontend build; if ($LASTEXITCODE -ne 0) { throw 'frontend build failed' }
   & .\backend\mvnw.cmd -f backend/pom.xml -q -DskipTests package; if ($LASTEXITCODE -ne 0) { throw 'package failed' }
   Start-Process -FilePath "$env:JAVA_HOME\bin\java.exe" -ArgumentList @(
+    '-Duser.timezone=UTC',
     '-jar','backend/target/commerce-dataagent-0.1.0-SNAPSHOT.jar','--server.port=18090',
     '--spring.profiles.active=demo,knowledge-index-test,agent-model-test',
     '--spring.datasource.url=jdbc:mysql://127.0.0.1:13309/commerce',
