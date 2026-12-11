@@ -1,7 +1,7 @@
 package com.commerce.dataagent.service;
 
 import com.commerce.dataagent.domain.dto.AnalyticsQuery;
-import com.commerce.dataagent.domain.po.AnalyticsRulePO;
+import com.commerce.dataagent.domain.entity.AnalyticsRule;
 import com.commerce.dataagent.exception.AnalyticsFailure;
 import com.commerce.dataagent.mapper.AnalyticsMapper;
 import java.time.Clock;
@@ -22,15 +22,15 @@ class AnalyticsRulesTest {
 
     @Test
     void rejectsTextSumBeforeQueryExecution() {
-        List<AnalyticsRulePO> rules = initialRules();
+        List<AnalyticsRule> rules = initialRules();
         rules.getFirst().setValueField("PRODUCT_NAME");
         assertThrows(AnalyticsFailure.class, () -> new AnalyticsRules().validate(rules));
     }
 
     @Test
     void rejectsCyclesAndMissingDependencies() {
-        List<AnalyticsRulePO> rules = initialRules();
-        AnalyticsRulePO rule = rules.getFirst();
+        List<AnalyticsRule> rules = initialRules();
+        AnalyticsRule rule = rules.getFirst();
         rule.setOperation("ADD");
         rule.setLeftMetric("paidAmount");
         rule.setRightMetric("quantity");
@@ -50,10 +50,10 @@ class AnalyticsRulesTest {
         verifyNoInteractions(mapper);
     }
 
-    private List<AnalyticsRulePO> initialRules() {
-        List<AnalyticsRulePO> rules = new ArrayList<>();
+    private List<AnalyticsRule> initialRules() {
+        List<AnalyticsRule> rules = new ArrayList<>();
         for (String id : List.of("paidAmount", "paidOrders", "quantity", "refundAmount")) {
-            AnalyticsRulePO rule = new AnalyticsRulePO();
+            AnalyticsRule rule = new AnalyticsRule();
             rule.setMetricId(id);
             rule.setTimeField("EVENT_OCCURRED_AT");
             rule.setValueField("LINE_AMOUNT");

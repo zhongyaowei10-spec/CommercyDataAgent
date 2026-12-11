@@ -2,7 +2,7 @@ package com.commerce.dataagent.service;
 
 import com.commerce.dataagent.domain.dto.KnowledgeSearchRequest;
 import com.commerce.dataagent.domain.po.KnowledgeBuildPO;
-import com.commerce.dataagent.domain.po.KnowledgeDraftPO;
+import com.commerce.dataagent.domain.entity.KnowledgeDraft;
 import com.commerce.dataagent.domain.vo.KnowledgeBuildVO;
 import com.commerce.dataagent.domain.vo.KnowledgeSearchVO;
 import com.commerce.dataagent.exception.AnalyticsFailure;
@@ -30,7 +30,7 @@ public class KnowledgeBuildService {
     @Transactional
     public KnowledgeBuildVO submit(long id, long revision) {
         String username = KnowledgePermissions.requireAdmin();
-        KnowledgeDraftPO draft = mapper.lockDraft(id);
+        KnowledgeDraft draft = mapper.lockDraft(id);
         if (draft == null) {
             throw new AnalyticsFailure(HttpStatus.NOT_FOUND, "草稿不存在。");
         }

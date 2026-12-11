@@ -21,7 +21,7 @@ Java 源码位于 `backend/src/main/java/com/commerce/dataagent`，启动类 `Co
 - `controller` 接收 HTTP 请求并返回响应，业务接口通过服务层读取和写入数据。
 - `service` 处理账号认证、依赖探测、交易查询及订单事务。
 - `mapper` 定义 MyBatis 查询、更新和结果映射。
-- `domain/vo` 定义接口返回视图，`domain/dto` 定义请求及服务层传输类型，`domain/po` 定义 MyBatis 持久化对象及查询投影。
+- `domain/entity` 定义以单表业务记录为主体的持久化实体，类名直接使用业务名称（如 `Order`），不加 `Entity` 后缀；`domain/dto` 定义请求及服务层传输类型，`domain/vo` 定义接口返回视图，`domain/po` 定义联表、聚合及裁剪查询投影。
 - `config` 放置 Spring 配置，例如安全规则。
 - `exception` 放置业务异常及其错误响应。
 

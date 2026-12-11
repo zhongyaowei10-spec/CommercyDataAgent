@@ -1,8 +1,9 @@
-package com.commerce.dataagent.domain.po;
+package com.commerce.dataagent.domain.entity;
 
-
-
-public class AnalyticsFieldPO {
+/**
+ * 经营分析获准字段的持久化实体。
+ */
+public class AnalyticsField {
     private String id;
     private String label;
     private String dataType;

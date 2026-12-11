@@ -3,7 +3,7 @@ package com.commerce.dataagent.service;
 import com.commerce.dataagent.domain.dto.AddressDTO;
 import com.commerce.dataagent.domain.dto.CheckoutRequest;
 import com.commerce.dataagent.domain.dto.CheckoutRequest.RequestedItem;
-import com.commerce.dataagent.domain.po.OrderPO;
+import com.commerce.dataagent.domain.entity.Order;
 import com.commerce.dataagent.domain.po.SkuPO;
 import com.commerce.dataagent.domain.vo.OrderDetailVO;
 import com.commerce.dataagent.exception.OrderFailure;
@@ -78,7 +78,7 @@ public class CheckoutService {
         if (createdRows != 1) {
             throw OrderFailure.missing();
         }
-        OrderPO order = orderQueryService.findOwned(orderNumber, username);
+        Order order = orderQueryService.findOwned(orderNumber, username);
         for (ReservedItem reservedItem : reservedItems) {
             customerOrderMapper.addItem(order.id(), reservedItem.sku(), reservedItem.quantity());
         }

@@ -1,9 +1,9 @@
 package com.commerce.dataagent.mapper;
 
 import com.commerce.dataagent.domain.po.KnowledgeBuildPO;
-import com.commerce.dataagent.domain.po.KnowledgeDraftPO;
-import com.commerce.dataagent.domain.po.KnowledgeEntryPO;
-import com.commerce.dataagent.domain.po.KnowledgeRulePO;
+import com.commerce.dataagent.domain.entity.KnowledgeDraft;
+import com.commerce.dataagent.domain.entity.KnowledgeEntry;
+import com.commerce.dataagent.domain.entity.KnowledgeRule;
 import java.util.List;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
@@ -41,16 +41,16 @@ public interface KnowledgeMapper {
 
     @Insert("INSERT INTO knowledge_drafts(owner_id,source_version) VALUES(#{ownerId},#{sourceVersion})")
     @Options(useGeneratedKeys = true, keyProperty = "id")
-    void createDraft(KnowledgeDraftPO draft);
+    void createDraft(KnowledgeDraft draft);
 
     @Select(DRAFT + " WHERE id=#{id}")
-    KnowledgeDraftPO draft(@Param("id") long id);
+    KnowledgeDraft draft(@Param("id") long id);
 
     @Select(DRAFT + " WHERE id=#{id} FOR UPDATE")
-    KnowledgeDraftPO lockDraft(@Param("id") long id);
+    KnowledgeDraft lockDraft(@Param("id") long id);
 
     @Select(DRAFT + " WHERE owner_id=#{ownerId} ORDER BY id DESC LIMIT 100")
-    List<KnowledgeDraftPO> drafts(@Param("ownerId") long ownerId);
+    List<KnowledgeDraft> drafts(@Param("ownerId") long ownerId);
 
     @Update("UPDATE knowledge_drafts SET revision=revision+1 WHERE id=#{id} AND revision=#{revision}")
     int revise(@Param("id") long id, @Param("revision") long revision);
@@ -67,10 +67,10 @@ public interface KnowledgeMapper {
     void copyEntries(@Param("id") long id, @Param("version") String version);
 
     @Select("SELECT " + RULE_COLUMNS + " FROM knowledge_draft_rules WHERE draft_id=#{id} ORDER BY metric_id")
-    List<KnowledgeRulePO> draftRules(@Param("id") long id);
+    List<KnowledgeRule> draftRules(@Param("id") long id);
 
     @Select("SELECT " + ENTRY_COLUMNS + ", enabled FROM knowledge_draft_entries WHERE draft_id=#{id} ORDER BY entry_id")
-    List<KnowledgeEntryPO> draftEntries(@Param("id") long id);
+    List<KnowledgeEntry> draftEntries(@Param("id") long id);
 
     @Insert("""
             INSERT INTO knowledge_draft_entries(draft_id,entry_id,knowledge_type,title,body,target_id,expected_intent,enabled)
@@ -79,7 +79,7 @@ public interface KnowledgeMapper {
             ON DUPLICATE KEY UPDATE knowledge_type=VALUES(knowledge_type), title=VALUES(title), body=VALUES(body),
                 target_id=VALUES(target_id), expected_intent=VALUES(expected_intent), enabled=VALUES(enabled)
             """)
-    void saveEntry(@Param("id") long id, @Param("entry") KnowledgeEntryPO entry);
+    void saveEntry(@Param("id") long id, @Param("entry") KnowledgeEntry entry);
 
     @Insert("INSERT INTO knowledge_draft_rules(draft_id," + RULE_NAMES + ") VALUES(#{id},"
             + """
@@ -91,7 +91,7 @@ public interface KnowledgeMapper {
                 left_metric=VALUES(left_metric), right_metric=VALUES(right_metric), dataset=VALUES(dataset),
                 dimensions=VALUES(dimensions), sku_filter=VALUES(sku_filter), category_filter=VALUES(category_filter)
             """)
-    void saveRule(@Param("id") long id, @Param("rule") KnowledgeRulePO rule);
+    void saveRule(@Param("id") long id, @Param("rule") KnowledgeRule rule);
 
     @Insert("INSERT INTO analytics_releases(version) VALUES(#{version})")
     void createRelease(@Param("version") String version);
@@ -108,7 +108,7 @@ public interface KnowledgeMapper {
     void freezeEntries(@Param("id") long id, @Param("version") String version);
 
     @Select("SELECT " + ENTRY_COLUMNS + ", TRUE AS enabled FROM knowledge_release_entries WHERE release_version=#{version} ORDER BY entry_id")
-    List<KnowledgeEntryPO> releaseEntries(@Param("version") String version);
+    List<KnowledgeEntry> releaseEntries(@Param("version") String version);
 
     @Insert("""
             INSERT INTO knowledge_builds(release_version,draft_id,draft_revision,requested_by,status,model_id,dimensions,collection_name)

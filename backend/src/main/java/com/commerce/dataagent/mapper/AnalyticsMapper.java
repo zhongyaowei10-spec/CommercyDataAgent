@@ -4,8 +4,8 @@ import com.commerce.dataagent.domain.dto.AnalyticsQuery;
 import com.commerce.dataagent.domain.dto.AnalyticsRange;
 import com.commerce.dataagent.domain.po.AnalyticsBucketPO;
 import com.commerce.dataagent.domain.po.AnalyticsDetailPO;
-import com.commerce.dataagent.domain.po.AnalyticsFieldPO;
-import com.commerce.dataagent.domain.po.AnalyticsRulePO;
+import com.commerce.dataagent.domain.entity.AnalyticsField;
+import com.commerce.dataagent.domain.entity.AnalyticsRule;
 import java.time.Instant;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
@@ -69,12 +69,12 @@ public interface AnalyticsMapper {
                    dataset, dimensions, sku_filter AS skuFilter, category_filter AS categoryFilter
             FROM analytics_rules WHERE release_version = #{version} ORDER BY metric_id
             """)
-    List<AnalyticsRulePO> rules(@Param("version") String version);
+    List<AnalyticsRule> rules(@Param("version") String version);
 
     @Select("""
             SELECT field_id AS id, label, data_type AS dataType, unit, description FROM analytics_fields ORDER BY field_id
             """)
-    List<AnalyticsFieldPO> fields();
+    List<AnalyticsField> fields();
 
     @Select("<script>SELECT " + KEY + " AS `key`, " + """
             <choose>
@@ -102,7 +102,7 @@ public interface AnalyticsMapper {
             ORDER BY value DESC, `key` ASC LIMIT 1001
             </script>
             """)
-    List<AnalyticsBucketPO> aggregate(@Param("rule") AnalyticsRulePO rule, @Param("range") AnalyticsRange range,
+    List<AnalyticsBucketPO> aggregate(@Param("rule") AnalyticsRule rule, @Param("range") AnalyticsRange range,
                                       @Param("query") AnalyticsQuery query, @Param("group") String group);
 
     @Select("""
@@ -117,7 +117,7 @@ public interface AnalyticsMapper {
             LIMIT #{limit} OFFSET #{query.offset}
             </script>
             """)
-    List<AnalyticsDetailPO> details(@Param("rule") AnalyticsRulePO rule, @Param("range") AnalyticsRange range,
+    List<AnalyticsDetailPO> details(@Param("rule") AnalyticsRule rule, @Param("range") AnalyticsRange range,
                                    @Param("query") AnalyticsQuery query, @Param("limit") int limit);
 
     @Select("SELECT MAX(occurred_at) FROM order_events")

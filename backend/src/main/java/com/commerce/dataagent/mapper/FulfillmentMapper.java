@@ -2,7 +2,7 @@ package com.commerce.dataagent.mapper;
 
 import com.commerce.dataagent.domain.dto.RefundStatus;
 import com.commerce.dataagent.domain.po.RefundPO;
-import com.commerce.dataagent.domain.po.ShipmentPO;
+import com.commerce.dataagent.domain.entity.Shipment;
 import java.util.List;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
@@ -24,7 +24,7 @@ public interface FulfillmentMapper {
     @Select("""
             SELECT carrier, tracking_number, shipped_at FROM order_shipments WHERE order_id = #{id}
             """)
-    ShipmentPO shipment(@Param("id") long id);
+    Shipment shipment(@Param("id") long id);
 
     @Insert("""
             INSERT INTO order_refunds (order_id, reason, refund_status) VALUES (#{id}, #{reason}, 'REQUESTED')

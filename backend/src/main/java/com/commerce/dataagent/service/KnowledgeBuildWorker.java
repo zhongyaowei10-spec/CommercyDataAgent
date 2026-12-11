@@ -1,7 +1,7 @@
 package com.commerce.dataagent.service;
 
 import com.commerce.dataagent.domain.po.KnowledgeBuildPO;
-import com.commerce.dataagent.domain.po.KnowledgeEntryPO;
+import com.commerce.dataagent.domain.entity.KnowledgeEntry;
 import com.commerce.dataagent.mapper.KnowledgeMapper;
 import java.util.List;
 import java.util.UUID;
@@ -31,7 +31,7 @@ public class KnowledgeBuildWorker {
         }
         KnowledgeBuildPO build = mapper.build(version);
         try {
-            List<KnowledgeEntryPO> entries = mapper.releaseEntries(version);
+            List<KnowledgeEntry> entries = mapper.releaseEntries(version);
             index.build(build, entries);
             mapper.finish(version, token, "INDEXED", entries.size(), null);
         } catch (RuntimeException failure) {

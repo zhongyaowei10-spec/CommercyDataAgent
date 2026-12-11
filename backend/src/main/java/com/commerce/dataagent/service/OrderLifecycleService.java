@@ -3,7 +3,7 @@ package com.commerce.dataagent.service;
 import com.commerce.dataagent.domain.dto.OrderEventType;
 import com.commerce.dataagent.domain.dto.OrderStatus;
 import com.commerce.dataagent.domain.po.OrderItemPO;
-import com.commerce.dataagent.domain.po.OrderPO;
+import com.commerce.dataagent.domain.entity.Order;
 import com.commerce.dataagent.exception.OrderFailure;
 import com.commerce.dataagent.mapper.CustomerOrderMapper;
 import com.commerce.dataagent.mapper.OrderLifecycleMapper;
@@ -23,7 +23,7 @@ public class OrderLifecycleService {
 
     @Transactional
     public void pay(String orderNumber, String username) {
-        OrderPO order = lockOwned(orderNumber, username);
+        Order order = lockOwned(orderNumber, username);
         if (orderLifecycleMapper.hasEvent(order.id(), OrderEventType.PAYMENT)) {
             return;
         }
@@ -38,7 +38,7 @@ public class OrderLifecycleService {
 
     @Transactional
     public void close(String orderNumber, String username) {
-        OrderPO order = lockOwned(orderNumber, username);
+        Order order = lockOwned(orderNumber, username);
         if (order.status() == OrderStatus.CLOSED) {
             return;
         }
@@ -50,16 +50,16 @@ public class OrderLifecycleService {
         changeStatus(order, OrderStatus.CLOSED);
     }
 
-    OrderPO lockOwned(String orderNumber, String username) {
+    Order lockOwned(String orderNumber, String username) {
         return OrderQueryService.requireOrder(customerOrderMapper.lockOwned(orderNumber, username));
     }
 
-    void changeStatus(OrderPO order, OrderStatus nextStatus) {
+    void changeStatus(Order order, OrderStatus nextStatus) {
         int affectedRows = orderLifecycleMapper.changeStatus(order.id(), order.status(), nextStatus);
         requireUpdated(affectedRows, "Order state changed during transaction");
     }
 
-    static void requireStatus(OrderPO order, OrderStatus status, String message) {
+    static void requireStatus(Order order, OrderStatus status, String message) {
         if (order.status() != status) {
             throw OrderFailure.conflict(order.status(), message);
         }

@@ -1,6 +1,9 @@
-package com.commerce.dataagent.domain.po;
+package com.commerce.dataagent.domain.entity;
 
-public class KnowledgeRulePO {
+/**
+ * 知识草稿中指标规则的持久化实体。
+ */
+public class KnowledgeRule {
     private long draftId;
     private String metricId;
     private String label;

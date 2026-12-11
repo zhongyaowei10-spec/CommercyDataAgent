@@ -4,10 +4,10 @@ import com.commerce.dataagent.domain.dto.AnalyticsQuery;
 import com.commerce.dataagent.domain.dto.KnowledgeEntryRequest;
 import com.commerce.dataagent.domain.dto.KnowledgeRuleRequest;
 import com.commerce.dataagent.domain.dto.MetricRuleDTO;
-import com.commerce.dataagent.domain.po.AnalyticsRulePO;
-import com.commerce.dataagent.domain.po.KnowledgeDraftPO;
-import com.commerce.dataagent.domain.po.KnowledgeEntryPO;
-import com.commerce.dataagent.domain.po.KnowledgeRulePO;
+import com.commerce.dataagent.domain.entity.AnalyticsRule;
+import com.commerce.dataagent.domain.entity.KnowledgeDraft;
+import com.commerce.dataagent.domain.entity.KnowledgeEntry;
+import com.commerce.dataagent.domain.entity.KnowledgeRule;
 import com.commerce.dataagent.domain.vo.KnowledgeDraftVO;
 import com.commerce.dataagent.domain.vo.KnowledgeEntryVO;
 import com.commerce.dataagent.domain.vo.KnowledgePreviewVO;
@@ -44,7 +44,7 @@ public class KnowledgeDraftService {
     @Transactional
     public KnowledgeDraftVO create() {
         String username = KnowledgePermissions.requireAdmin();
-        KnowledgeDraftPO draft = new KnowledgeDraftPO();
+        KnowledgeDraft draft = new KnowledgeDraft();
         draft.setOwnerId(mapper.adminId(username));
         draft.setSourceVersion(analyticsMapper.activeVersion());
         mapper.createDraft(draft);
@@ -63,7 +63,7 @@ public class KnowledgeDraftService {
     public List<KnowledgeDraftVO> list() {
         String username = KnowledgePermissions.requireAdmin();
         List<KnowledgeDraftVO> result = new ArrayList<>();
-        for (KnowledgeDraftPO draft : mapper.drafts(mapper.adminId(username))) {
+        for (KnowledgeDraft draft : mapper.drafts(mapper.adminId(username))) {
             KnowledgeDraftVO item = new KnowledgeDraftVO();
             BeanUtils.copyProperties(draft, item);
             result.add(item);
@@ -87,9 +87,9 @@ public class KnowledgeDraftService {
                 && !Set.of("QUERY", "EXPLAIN", "CLARIFY").contains(String.valueOf(request.getExpectedIntent()))) {
             throw AnalyticsFailure.invalid("问法须指定 QUERY、EXPLAIN 或 CLARIFY 预期意图。");
         }
-        List<KnowledgeEntryPO> entries = mapper.draftEntries(id);
+        List<KnowledgeEntry> entries = mapper.draftEntries(id);
         boolean updating = false;
-        for (KnowledgeEntryPO existing : entries) {
+        for (KnowledgeEntry existing : entries) {
             if (existing.getEntryId().equals(request.getEntryId())) {
                 updating = true;
             }
@@ -97,7 +97,7 @@ public class KnowledgeDraftService {
         if (!updating && entries.size() >= 200) {
             throw AnalyticsFailure.invalid("单份草稿最多维护 200 条经营知识。");
         }
-        KnowledgeEntryPO entry = new KnowledgeEntryPO();
+        KnowledgeEntry entry = new KnowledgeEntry();
         BeanUtils.copyProperties(request, entry);
         if (entry.getEntryId() == null) {
             entry.setEntryId(UUID.randomUUID().toString());
@@ -139,7 +139,7 @@ public class KnowledgeDraftService {
         if (oversized) {
             throw AnalyticsFailure.invalid("指标字段标识超出长度限制。");
         }
-        KnowledgeRulePO row = new KnowledgeRulePO();
+        KnowledgeRule row = new KnowledgeRule();
         BeanUtils.copyProperties(rule, row);
         row.setDimensions(String.join(",", rule.getDimensions()));
         mapper.saveRule(id, row);
@@ -152,14 +152,14 @@ public class KnowledgeDraftService {
         requireDraft(id);
         validatedRules(id);
         Set<String> fieldIds = new HashSet<>();
-        for (com.commerce.dataagent.domain.po.AnalyticsFieldPO field : analyticsMapper.fields()) {
+        for (com.commerce.dataagent.domain.entity.AnalyticsField field : analyticsMapper.fields()) {
             fieldIds.add(field.getId());
         }
         Set<String> metricIds = new HashSet<>();
-        for (KnowledgeRulePO rule : mapper.draftRules(id)) {
+        for (KnowledgeRule rule : mapper.draftRules(id)) {
             metricIds.add(rule.getMetricId());
         }
-        for (KnowledgeEntryPO entry : mapper.draftEntries(id)) {
+        for (KnowledgeEntry entry : mapper.draftEntries(id)) {
             if (entry.getEnabled()) {
                 boolean validTarget = metricIds.contains(entry.getTargetId());
                 if ("FIELD_DEFINITION".equals(entry.getKnowledgeType())) {
@@ -175,8 +175,8 @@ public class KnowledgeDraftService {
     @Transactional(readOnly = true)
     public KnowledgePreviewVO preview(long id, AnalyticsQuery query) {
         KnowledgePermissions.requireAdmin();
-        KnowledgeDraftPO draft = requireDraft(id);
-        List<AnalyticsRulePO> rules = validatedRules(id);
+        KnowledgeDraft draft = requireDraft(id);
+        List<AnalyticsRule> rules = validatedRules(id);
         KnowledgePreviewVO result = new KnowledgePreviewVO();
         result.setRevision(draft.getRevision());
         // 固定同一次请求的精确时间，避免本周截至当前的两次试算发生漂移。
@@ -187,11 +187,11 @@ public class KnowledgeDraftService {
         return result;
     }
 
-    public List<AnalyticsRulePO> validatedRules(long id) {
+    public List<AnalyticsRule> validatedRules(long id) {
         KnowledgePermissions.requireAdmin();
-        List<AnalyticsRulePO> rules = new ArrayList<>();
-        for (KnowledgeRulePO row : mapper.draftRules(id)) {
-            AnalyticsRulePO rule = new AnalyticsRulePO();
+        List<AnalyticsRule> rules = new ArrayList<>();
+        for (KnowledgeRule row : mapper.draftRules(id)) {
+            AnalyticsRule rule = new AnalyticsRule();
             BeanUtils.copyProperties(row, rule);
             rules.add(rule);
         }
@@ -223,8 +223,8 @@ public class KnowledgeDraftService {
         }
     }
 
-    private KnowledgeDraftPO requireDraft(long id) {
-        KnowledgeDraftPO draft = mapper.draft(id);
+    private KnowledgeDraft requireDraft(long id) {
+        KnowledgeDraft draft = mapper.draft(id);
         if (draft == null) {
             throw new AnalyticsFailure(HttpStatus.NOT_FOUND, "草稿不存在。");
         }
@@ -235,13 +235,13 @@ public class KnowledgeDraftService {
         KnowledgeDraftVO view = new KnowledgeDraftVO();
         BeanUtils.copyProperties(requireDraft(id), view);
         List<KnowledgeEntryVO> entries = new ArrayList<>();
-        for (KnowledgeEntryPO row : mapper.draftEntries(id)) {
+        for (KnowledgeEntry row : mapper.draftEntries(id)) {
             KnowledgeEntryVO entry = new KnowledgeEntryVO();
             BeanUtils.copyProperties(row, entry);
             entries.add(entry);
         }
         List<MetricRuleDTO> rules = new ArrayList<>();
-        for (KnowledgeRulePO row : mapper.draftRules(id)) {
+        for (KnowledgeRule row : mapper.draftRules(id)) {
             MetricRuleDTO rule = new MetricRuleDTO();
             BeanUtils.copyProperties(row, rule);
             rule.setDimensions(Arrays.asList(row.getDimensions().split(",")));

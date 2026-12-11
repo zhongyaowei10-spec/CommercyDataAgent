@@ -1,9 +1,9 @@
 package com.commerce.dataagent.service;
 
 import com.commerce.dataagent.domain.dto.OrderStatus;
-import com.commerce.dataagent.domain.po.OrderPO;
+import com.commerce.dataagent.domain.entity.Order;
 import com.commerce.dataagent.domain.po.RefundPO;
-import com.commerce.dataagent.domain.po.ShipmentPO;
+import com.commerce.dataagent.domain.entity.Shipment;
 import com.commerce.dataagent.domain.vo.OrderDetailVO;
 import com.commerce.dataagent.domain.vo.RefundVO;
 import com.commerce.dataagent.mapper.CatalogMapper;
@@ -29,7 +29,7 @@ class OrderQueryServiceTest {
 
     @Test
     void legacyOrderRetainsNullFieldsAndUnmodifiableCollections() {
-        OrderPO order = new OrderPO(1, "LEGACY", OrderStatus.CLOSED, BigDecimal.TEN, null, null, null, null);
+        Order order = new Order(1, "LEGACY", OrderStatus.CLOSED, BigDecimal.TEN, null, null, null, null);
         when(orders.findOwned("LEGACY", "customer-a")).thenReturn(order);
         when(orders.items(1)).thenReturn(Collections.emptyList());
         when(fulfillment.refunds(1, false)).thenReturn(Collections.emptyList());
@@ -47,12 +47,12 @@ class OrderQueryServiceTest {
 
     @Test
     void managedOrderRetainsRefundOrderNullValuesAndReviewerFields() {
-        OrderPO order = new OrderPO(2, "MANAGED", OrderStatus.CLOSED, BigDecimal.TEN, null, "收货人", "123", "地址");
+        Order order = new Order(2, "MANAGED", OrderStatus.CLOSED, BigDecimal.TEN, null, "收货人", "123", "地址");
         RefundPO latest = new RefundPO(12, "退款", null, null, "operator-a", "同意", null, null, null);
         RefundPO earlier = new RefundPO(11, "旧申请", null, null, null, null, null, null, null);
         when(orders.findManaged("MANAGED")).thenReturn(order);
         when(orders.items(2)).thenReturn(Collections.emptyList());
-        when(fulfillment.shipment(2)).thenReturn(new ShipmentPO("物流", "TRACK", null));
+        when(fulfillment.shipment(2)).thenReturn(new Shipment("物流", "TRACK", null));
         when(fulfillment.refunds(2, true)).thenReturn(Arrays.asList(latest, earlier));
 
         OrderDetailVO detail = queries.managed("MANAGED");

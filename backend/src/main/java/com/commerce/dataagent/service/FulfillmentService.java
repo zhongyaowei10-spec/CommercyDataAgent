@@ -7,7 +7,7 @@ import com.commerce.dataagent.domain.dto.RefundReview;
 import com.commerce.dataagent.domain.dto.RefundStatus;
 import com.commerce.dataagent.domain.dto.ShipmentRequest;
 import com.commerce.dataagent.domain.po.OrderItemPO;
-import com.commerce.dataagent.domain.po.OrderPO;
+import com.commerce.dataagent.domain.entity.Order;
 import com.commerce.dataagent.exception.OrderFailure;
 import com.commerce.dataagent.mapper.CustomerOrderMapper;
 import com.commerce.dataagent.mapper.FulfillmentMapper;
@@ -39,7 +39,7 @@ public class FulfillmentService {
         if (CheckoutService.invalidText(request.carrier(), 80) || CheckoutService.invalidText(request.trackingNumber(), 80)) {
             throw OrderFailure.invalid("请填写承运商和运单号，各不超过 80 字。");
         }
-        OrderPO order = lockManaged(orderNumber);
+        Order order = lockManaged(orderNumber);
         requireStatus(order, OrderStatus.PENDING_SHIPMENT, "只有待发货且没有进行中退款的订单可以发货。");
         String carrier = request.carrier().strip();
         String trackingNumber = request.trackingNumber().strip();
@@ -50,7 +50,7 @@ public class FulfillmentService {
 
     @Transactional
     public void receive(String orderNumber, String username) {
-        OrderPO order = orderLifecycleService.lockOwned(orderNumber, username);
+        Order order = orderLifecycleService.lockOwned(orderNumber, username);
         if (order.status() == OrderStatus.COMPLETED) {
             return;
         }
@@ -63,7 +63,7 @@ public class FulfillmentService {
         if (CheckoutService.invalidText(request.reason(), 500)) {
             throw OrderFailure.invalid("请填写退款申请原因，最多 500 字。");
         }
-        OrderPO order = orderLifecycleService.lockOwned(orderNumber, username);
+        Order order = orderLifecycleService.lockOwned(orderNumber, username);
         requireStatus(order, OrderStatus.PENDING_SHIPMENT, "只有已支付、未发货且没有进行中退款的订单可以申请整单退款。");
         fulfillmentMapper.requestRefund(order.id(), request.reason().strip());
         orderLifecycleService.changeStatus(order, OrderStatus.REFUND_REQUESTED);
@@ -78,7 +78,7 @@ public class FulfillmentService {
         if (reason.length() > 500 || (!request.approved() && reason.isEmpty())) {
             throw OrderFailure.invalid("审核说明最多 500 字，驳回时请填写原因。");
         }
-        OrderPO order = lockManaged(orderNumber);
+        Order order = lockManaged(orderNumber);
         requireStatus(order, OrderStatus.REFUND_REQUESTED, "当前订单没有待审核的退款申请。");
         RefundStatus refundStatus;
         OrderStatus nextOrderStatus;
@@ -99,7 +99,7 @@ public class FulfillmentService {
 
     @Transactional
     public void refund(String orderNumber) {
-        OrderPO order = lockManaged(orderNumber);
+        Order order = lockManaged(orderNumber);
         if (orderLifecycleMapper.hasEvent(order.id(), OrderEventType.REFUND)) {
             return;
         }
@@ -114,7 +114,7 @@ public class FulfillmentService {
         orderLifecycleService.changeStatus(order, OrderStatus.REFUNDED);
     }
 
-    private OrderPO lockManaged(String orderNumber) {
+    private Order lockManaged(String orderNumber) {
         return OrderQueryService.requireOrder(customerOrderMapper.lockManaged(orderNumber));
     }
 }

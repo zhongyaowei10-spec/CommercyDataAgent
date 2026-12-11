@@ -1,6 +1,6 @@
 package com.commerce.dataagent.service;
 
-import com.commerce.dataagent.domain.po.AnalyticsRulePO;
+import com.commerce.dataagent.domain.entity.AnalyticsRule;
 import com.commerce.dataagent.exception.AnalyticsFailure;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -17,12 +17,12 @@ public class AnalyticsRules {
     private static final Set<String> AGGREGATIONS = Set.of("SUM", "COUNT", "COUNT_DISTINCT");
     private static final Set<String> OPERATIONS = Set.of("ADD", "SUBTRACT", "RATIO");
 
-    public Map<String, AnalyticsRulePO> validate(List<AnalyticsRulePO> rules) {
+    public Map<String, AnalyticsRule> validate(List<AnalyticsRule> rules) {
         if (rules.isEmpty() || rules.size() > 32) {
             throw AnalyticsFailure.unavailable("经营规则缺失或超出上限，请管理员检查当前发布版本。");
         }
-        Map<String, AnalyticsRulePO> indexed = new LinkedHashMap<>();
-        for (AnalyticsRulePO rule : rules) {
+        Map<String, AnalyticsRule> indexed = new LinkedHashMap<>();
+        for (AnalyticsRule rule : rules) {
             if (rule.getMetricId() == null || indexed.containsKey(rule.getMetricId())) {
                 throw AnalyticsFailure.unavailable("指标标识缺失或重复。");
             }
@@ -40,7 +40,7 @@ public class AnalyticsRules {
         return indexed;
     }
 
-    private void validateFields(AnalyticsRulePO rule) {
+    private void validateFields(AnalyticsRule rule) {
         if (!"ORDER_ITEMS".equals(rule.getDataset()) || rule.getDimensions() == null) {
             throw AnalyticsFailure.unavailable("指标 " + rule.getMetricId() + " 的数据集或维度未获准。");
         }
@@ -68,8 +68,8 @@ public class AnalyticsRules {
         }
     }
 
-    private void checkDependencies(String id, Map<String, AnalyticsRulePO> rules, Set<String> path) {
-        AnalyticsRulePO rule = rules.get(id);
+    private void checkDependencies(String id, Map<String, AnalyticsRule> rules, Set<String> path) {
+        AnalyticsRule rule = rules.get(id);
         if (rule == null || path.contains(id)) {
             throw AnalyticsFailure.unavailable("指标 " + id + " 存在缺失依赖或循环依赖。");
         }
@@ -80,8 +80,8 @@ public class AnalyticsRules {
         checkDependencies(rule.getLeftMetric(), rules, path);
         checkDependencies(rule.getRightMetric(), rules, path);
         Set<String> dimensions = Set.copyOf(Arrays.asList(rule.getDimensions().split(",")));
-        AnalyticsRulePO left = rules.get(rule.getLeftMetric());
-        AnalyticsRulePO right = rules.get(rule.getRightMetric());
+        AnalyticsRule left = rules.get(rule.getLeftMetric());
+        AnalyticsRule right = rules.get(rule.getRightMetric());
         if (!Arrays.asList(left.getDimensions().split(",")).containsAll(dimensions)
                 || !Arrays.asList(right.getDimensions().split(",")).containsAll(dimensions)) {
             throw AnalyticsFailure.unavailable("指标 " + id + " 的依赖维度不兼容。");

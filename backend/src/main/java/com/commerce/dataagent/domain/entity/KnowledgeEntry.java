@@ -1,6 +1,9 @@
-package com.commerce.dataagent.domain.po;
+package com.commerce.dataagent.domain.entity;
 
-public class KnowledgeEntryPO {
+/**
+ * 知识条目的持久化实体，所属草稿或发布版本由调用方指定。
+ */
+public class KnowledgeEntry {
     private String entryId;
     private String knowledgeType;
     private String title;

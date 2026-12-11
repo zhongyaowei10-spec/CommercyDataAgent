@@ -1,10 +1,10 @@
 package com.commerce.dataagent.service;
 
 import com.commerce.dataagent.domain.po.OrderItemPO;
-import com.commerce.dataagent.domain.po.OrderPO;
+import com.commerce.dataagent.domain.entity.Order;
 import com.commerce.dataagent.domain.po.OrderSummaryPO;
 import com.commerce.dataagent.domain.po.RefundPO;
-import com.commerce.dataagent.domain.po.ShipmentPO;
+import com.commerce.dataagent.domain.entity.Shipment;
 import com.commerce.dataagent.domain.po.SkuPO;
 import com.commerce.dataagent.domain.vo.AddressVO;
 import com.commerce.dataagent.domain.vo.OrderDetailVO;
@@ -60,27 +60,27 @@ public class OrderQueryService {
 
     @Transactional(readOnly = true)
     public OrderDetailVO owned(String orderNumber, String username) {
-        OrderPO order = findOwned(orderNumber, username);
+        Order order = findOwned(orderNumber, username);
         return customerDetail(order);
     }
 
     @Transactional(readOnly = true)
     public OrderDetailVO managed(String orderNumber) {
-        OrderPO order = requireOrder(customerOrderMapper.findManaged(orderNumber));
+        Order order = requireOrder(customerOrderMapper.findManaged(orderNumber));
         boolean includeReviewer = true;
         return detail(order, includeReviewer);
     }
 
-    OrderPO findOwned(String orderNumber, String username) {
+    Order findOwned(String orderNumber, String username) {
         return requireOrder(customerOrderMapper.findOwned(orderNumber, username));
     }
 
-    OrderDetailVO customerDetail(OrderPO order) {
+    OrderDetailVO customerDetail(Order order) {
         boolean includeReviewer = false;
         return detail(order, includeReviewer);
     }
 
-    private OrderDetailVO detail(OrderPO order, boolean includeReviewer) {
+    private OrderDetailVO detail(Order order, boolean includeReviewer) {
         AddressVO address = null;
         if (order.recipient() != null) {
             address = new AddressVO(order.recipient(), order.phone(), order.street());
@@ -92,7 +92,7 @@ public class OrderQueryService {
             items.add(itemView);
         }
 
-        ShipmentPO shipment = fulfillmentMapper.shipment(order.id());
+        Shipment shipment = fulfillmentMapper.shipment(order.id());
         ShipmentVO shipmentView = null;
         if (shipment != null) {
             shipmentView = new ShipmentVO(shipment.carrier(), shipment.trackingNumber(), shipment.shippedAt());
@@ -109,7 +109,7 @@ public class OrderQueryService {
                 address, Collections.unmodifiableList(items), shipmentView, Collections.unmodifiableList(refunds));
     }
 
-    static OrderPO requireOrder(OrderPO order) {
+    static Order requireOrder(Order order) {
         if (order == null) {
             throw OrderFailure.missing();
         }

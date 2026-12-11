@@ -1,7 +1,7 @@
 package com.commerce.dataagent.service;
 
 import com.commerce.dataagent.domain.po.KnowledgeBuildPO;
-import com.commerce.dataagent.domain.po.KnowledgeEntryPO;
+import com.commerce.dataagent.domain.entity.KnowledgeEntry;
 import com.commerce.dataagent.domain.vo.KnowledgeSearchVO;
 import com.commerce.dataagent.exception.AnalyticsFailure;
 import org.springframework.http.HttpStatus;
@@ -51,7 +51,7 @@ public class KnowledgeVectorIndex {
                 .toString().replace("-", "");
     }
 
-    public void build(KnowledgeBuildPO build, List<KnowledgeEntryPO> entries) {
+    public void build(KnowledgeBuildPO build, List<KnowledgeEntry> entries) {
         if (!modelId().equals(build.getModelId()) || dimensions() != build.getDimensions()
                 || !collectionName().equals(build.getCollectionName())) {
             throw new IllegalStateException("候选的 Embedding 配置已变化，须恢复原配置后重试。");
@@ -59,10 +59,10 @@ public class KnowledgeVectorIndex {
         MilvusVectorStore vectorStore = store();
         // 使用 upsert 保证崩溃重试后同一候选和条目只有一个有效主键。
         for (int start = 0; start < entries.size(); start += 20) {
-            List<KnowledgeEntryPO> batch = entries.subList(start, Math.min(start + 20, entries.size()));
+            List<KnowledgeEntry> batch = entries.subList(start, Math.min(start + 20, entries.size()));
             upsert(build.getVersion(), batch);
         }
-        for (KnowledgeEntryPO entry : entries) {
+        for (KnowledgeEntry entry : entries) {
             FilterExpressionBuilder filters = new FilterExpressionBuilder();
             Filter.Expression exact = filters.and(filters.eq("releaseVersion", build.getVersion()),
                     filters.eq("entryId", entry.getEntryId())).build();
@@ -109,12 +109,12 @@ public class KnowledgeVectorIndex {
         return result;
     }
 
-    private void upsert(String version, List<KnowledgeEntryPO> entries) {
+    private void upsert(String version, List<KnowledgeEntry> entries) {
         List<String> ids = new ArrayList<>();
         List<String> texts = new ArrayList<>();
         List<JsonObject> metadata = new ArrayList<>();
         List<List<Float>> vectors = new ArrayList<>();
-        for (KnowledgeEntryPO entry : entries) {
+        for (KnowledgeEntry entry : entries) {
             ids.add(documentId(version, entry.getEntryId()));
             texts.add(entry.getTitle() + "\n" + entry.getBody());
             JsonObject value = new Gson().toJsonTree(Map.of(

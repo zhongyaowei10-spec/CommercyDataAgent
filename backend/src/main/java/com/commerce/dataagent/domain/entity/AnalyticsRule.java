@@ -1,8 +1,9 @@
-package com.commerce.dataagent.domain.po;
+package com.commerce.dataagent.domain.entity;
 
-
-
-public class AnalyticsRulePO {
+/**
+ * 经营分析指标规则的持久化实体，版本由查询上下文指定。
+ */
+public class AnalyticsRule {
     private String dataset = "ORDER_ITEMS";
     private String dimensions = "DAY,SKU,CATEGORY";
     private Long skuFilter;

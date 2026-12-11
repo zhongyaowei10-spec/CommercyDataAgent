@@ -1,8 +1,11 @@
-package com.commerce.dataagent.domain.po;
+package com.commerce.dataagent.domain.entity;
 
 import java.time.Instant;
 
-public class KnowledgeDraftPO {
+/**
+ * 知识草稿的持久化实体。
+ */
+public class KnowledgeDraft {
     private long id;
     private long ownerId;
     private String sourceVersion;

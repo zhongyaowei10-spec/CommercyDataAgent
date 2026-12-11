@@ -2,7 +2,7 @@ package com.commerce.dataagent.mapper;
 
 import com.commerce.dataagent.domain.dto.AddressDTO;
 import com.commerce.dataagent.domain.po.OrderItemPO;
-import com.commerce.dataagent.domain.po.OrderPO;
+import com.commerce.dataagent.domain.entity.Order;
 import com.commerce.dataagent.domain.po.OrderSummaryPO;
 import com.commerce.dataagent.domain.po.SkuPO;
 import java.math.BigDecimal;
@@ -34,16 +34,16 @@ public interface CustomerOrderMapper {
     List<OrderSummaryPO> listManaged();
 
     @Select(ORDER_DETAIL + " FROM orders o WHERE o.order_number = #{number}")
-    OrderPO findManaged(@Param("number") String number);
+    Order findManaged(@Param("number") String number);
 
     @Select(ORDER_DETAIL + " FROM orders o WHERE o.order_number = #{number} FOR UPDATE")
-    OrderPO lockManaged(@Param("number") String number);
+    Order lockManaged(@Param("number") String number);
 
     @Select(ORDER_DETAIL + OWNED_ORDER + " AND o.order_number = #{number}")
-    OrderPO findOwned(@Param("number") String number, @Param("username") String username);
+    Order findOwned(@Param("number") String number, @Param("username") String username);
 
     @Select(ORDER_DETAIL + OWNED_ORDER + " AND o.order_number = #{number} FOR UPDATE OF o")
-    OrderPO lockOwned(@Param("number") String number, @Param("username") String username);
+    Order lockOwned(@Param("number") String number, @Param("username") String username);
 
     @Select("""
             SELECT sku_id, sku_code, product_name, category_id, category_name, unit_price, quantity,

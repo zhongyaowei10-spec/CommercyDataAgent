@@ -4,8 +4,8 @@ import com.commerce.dataagent.domain.dto.AnalyticsQuery;
 import com.commerce.dataagent.domain.dto.AnalyticsRange;
 import com.commerce.dataagent.domain.po.AnalyticsBucketPO;
 import com.commerce.dataagent.domain.po.AnalyticsDetailPO;
-import com.commerce.dataagent.domain.po.AnalyticsFieldPO;
-import com.commerce.dataagent.domain.po.AnalyticsRulePO;
+import com.commerce.dataagent.domain.entity.AnalyticsField;
+import com.commerce.dataagent.domain.entity.AnalyticsRule;
 import com.commerce.dataagent.domain.vo.AnalyticsBucketVO;
 import com.commerce.dataagent.domain.vo.AnalyticsComparisonVO;
 import com.commerce.dataagent.domain.vo.AnalyticsDashboardVO;
@@ -61,20 +61,20 @@ public class AnalyticsService {
     }
 
     @Transactional(readOnly = true)
-    public AnalyticsDashboardVO previewRules(AnalyticsQuery query, List<AnalyticsRulePO> rules, String draftLabel) {
+    public AnalyticsDashboardVO previewRules(AnalyticsQuery query, List<AnalyticsRule> rules, String draftLabel) {
         KnowledgePermissions.requireAdmin();
         validateFilters(query);
-        Map<String, AnalyticsRulePO> validated = ruleValidator.validate(rules);
+        Map<String, AnalyticsRule> validated = ruleValidator.validate(rules);
         return dashboard(query, timeRanges.resolve(query), draftLabel, validated);
     }
 
     private AnalyticsDashboardVO dashboard(AnalyticsQuery query, AnalyticsRange range, String version) {
-        Map<String, AnalyticsRulePO> rules = ruleValidator.validate(mapper.rules(version));
+        Map<String, AnalyticsRule> rules = ruleValidator.validate(mapper.rules(version));
         return dashboard(query, range, version, rules);
     }
 
     private AnalyticsDashboardVO dashboard(AnalyticsQuery query, AnalyticsRange range, String version,
-                                           Map<String, AnalyticsRulePO> rules) {
+                                           Map<String, AnalyticsRule> rules) {
         Map<String, BigDecimal> totals = totals(query, range, rules);
 
         AnalyticsDashboardVO result = new AnalyticsDashboardVO();
@@ -111,8 +111,8 @@ public class AnalyticsService {
             validateVersion(query.getRuleVersion());
             version = query.getRuleVersion();
         }
-        Map<String, AnalyticsRulePO> rules = ruleValidator.validate(mapper.rules(version));
-        AnalyticsRulePO rule = rules.get(query.getMetric());
+        Map<String, AnalyticsRule> rules = ruleValidator.validate(mapper.rules(version));
+        AnalyticsRule rule = rules.get(query.getMetric());
         if (rule == null || rule.getOperation() != null) {
             throw AnalyticsFailure.invalid("请选择已定义的基础指标查看交易明细。");
         }
@@ -136,7 +136,7 @@ public class AnalyticsService {
     public List<AnalyticsFieldVO> fields() {
         authorize();
         List<AnalyticsFieldVO> result = new ArrayList<>();
-        for (AnalyticsFieldPO field : mapper.fields()) {
+        for (AnalyticsField field : mapper.fields()) {
             AnalyticsFieldVO item = new AnalyticsFieldVO();
             item.setId(field.getId());
             item.setLabel(field.getLabel());
@@ -172,7 +172,7 @@ public class AnalyticsService {
     }
 
     private Map<String, BigDecimal> totals(AnalyticsQuery query, AnalyticsRange range,
-                                          Map<String, AnalyticsRulePO> rules) {
+                                          Map<String, AnalyticsRule> rules) {
         Map<String, List<AnalyticsBucketVO>> cache = new LinkedHashMap<>();
         Map<String, BigDecimal> totals = new LinkedHashMap<>();
         for (String id : rules.keySet()) {
@@ -187,12 +187,12 @@ public class AnalyticsService {
     }
 
     private List<AnalyticsBucketVO> evaluate(String id, String group, AnalyticsQuery query, AnalyticsRange range,
-                                            Map<String, AnalyticsRulePO> rules,
+                                            Map<String, AnalyticsRule> rules,
                                             Map<String, List<AnalyticsBucketVO>> cache) {
         if (cache.containsKey(id)) {
             return cache.get(id);
         }
-        AnalyticsRulePO rule = rules.get(id);
+        AnalyticsRule rule = rules.get(id);
         validateRuleFilters(rule, query);
         if (!"TOTAL".equals(group) && !java.util.Arrays.asList(rule.getDimensions().split(",")).contains(group)) {
             return new ArrayList<>();
@@ -242,7 +242,7 @@ public class AnalyticsService {
     }
 
     private AnalyticsComparisonVO compare(AnalyticsQuery query, AnalyticsRange range,
-                                          Map<String, AnalyticsRulePO> rules, Map<String, BigDecimal> current,
+                                          Map<String, AnalyticsRule> rules, Map<String, BigDecimal> current,
                                           String version) {
         Map<String, BigDecimal> previous = totals(query, range, rules);
         AnalyticsComparisonVO comparison = new AnalyticsComparisonVO();
@@ -301,7 +301,7 @@ public class AnalyticsService {
         }
     }
 
-    private void validateRuleFilters(AnalyticsRulePO rule, AnalyticsQuery query) {
+    private void validateRuleFilters(AnalyticsRule rule, AnalyticsQuery query) {
         List<String> dimensions = java.util.Arrays.asList(rule.getDimensions().split(","));
         if ((query.getSkuId() != null && !dimensions.contains("SKU"))
                 || (query.getCategoryId() != null && !dimensions.contains("CATEGORY"))) {
