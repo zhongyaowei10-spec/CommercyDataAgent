@@ -6,8 +6,10 @@ import {
   type OrderDetail, type OrderSummary, type Sku,
 } from '../shared/trade-client';
 import type { Session } from '../shared/session-client';
+import ShopShell from './ShopShell.vue';
 
 defineProps<{ session: Session; signOut: () => Promise<void> }>();
+const cartOpen = ref(false);
 
 const ordersPath = '/api/customer/orders';
 const catalog = ref<Sku[]>([]);
@@ -96,7 +98,8 @@ function updateOrder(number: string, action: 'pay' | 'close' | 'receive' | 'refu
 </script>
 
 <template>
-  <div class="trade-grid">
+  <ShopShell :session="session" :cart-count="items.length" @open-cart="cartOpen = true" @sign-out="signOut">
+    <div class="trade-grid">
     <section aria-labelledby="catalog-title">
       <h2 id="catalog-title">选购商品</h2>
       <form @submit.prevent="submitOrder">
@@ -154,7 +157,8 @@ function updateOrder(number: string, action: 'pay' | 'close' | 'receive' | 'refu
       </section>
     </section>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
-  </div>
+    </div>
+  </ShopShell>
 </template>
 
 <style scoped>
