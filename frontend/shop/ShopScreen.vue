@@ -475,6 +475,12 @@ button {
   border-radius: var(--radius-sm);
 }
 
+@media (max-width: 1279px) {
+  .order-list {
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  }
+}
+
 @media (max-width: 1023px) and (min-width: 641px) {
   .product-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
