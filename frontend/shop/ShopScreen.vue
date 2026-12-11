@@ -2,9 +2,10 @@
 import { computed, nextTick, onMounted, reactive, ref } from 'vue';
 import OrderInfo from '../shared/OrderInfo.vue';
 import CartDrawer, { type CartLine } from '../shared/ui/CartDrawer.vue';
+import StatusPill from '../shared/ui/StatusPill.vue';
 import {
   getTrade, postTrade, statusText, TradeError, yuan, type Address, type Checkout,
-  type OrderDetail, type OrderSummary, type Sku,
+  type OrderDetail, type OrderStatus, type OrderSummary, type Sku,
 } from '../shared/trade-client';
 import type { Session } from '../shared/session-client';
 import ShopShell from './ShopShell.vue';
@@ -23,6 +24,25 @@ const pending = ref(true);
 const error = ref('');
 const cartOpen = ref(false);
 const checkoutCard = ref<HTMLElement | null>(null);
+
+const statusTone: Record<OrderStatus, 'ok' | 'warn' | 'err' | 'info'> = {
+  PENDING_PAYMENT: 'warn',
+  PENDING_SHIPMENT: 'info',
+  SHIPPED: 'info',
+  COMPLETED: 'ok',
+  REFUND_REQUESTED: 'warn',
+  REFUND_APPROVED: 'warn',
+  REFUNDED: 'err',
+  CLOSED: 'info',
+};
+
+function formatWhen(value: string | null): string {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  const pad = (part: number) => String(part).padStart(2, '0');
+  return `${date.getMonth() + 1}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
 
 const items = computed(() => catalog.value
   .map(({ skuId, unitPrice }) => ({ skuId, unitPrice, quantity: quantities[skuId] || 0 }))
@@ -147,12 +167,23 @@ function updateOrder(number: string, action: 'pay' | 'close' | 'receive' | 'refu
           <h2>我的订单</h2>
           <span class="muted">{{ orders.length }} 笔</span>
         </div>
-        <p v-if="!pending && !orders.length" class="muted">暂无订单。</p>
-        <ul class="order-list">
+        <p v-if="!pending && !orders.length" class="empty-orders">
+          还没有订单，去挑一件喜欢的吧
+        </p>
+        <ul v-else-if="pending && !orders.length" class="order-list" aria-hidden="true">
+          <li v-for="slot in 2" :key="slot" class="skeleton"></li>
+        </ul>
+        <ul v-else class="order-list">
           <li v-for="order in orders" :key="order.orderNumber">
             <button type="button" class="order-link" :disabled="pending" @click="openOrder(order.orderNumber)">
-              <span class="number">{{ order.orderNumber }}</span>
-              <span class="meta">{{ statusText[order.status] }} · {{ yuan(order.totalAmount) }}</span>
+              <span class="row">
+                <span class="number" :title="order.orderNumber">{{ order.orderNumber }}</span>
+                <StatusPill :tone="statusTone[order.status]">{{ statusText[order.status] }}</StatusPill>
+              </span>
+              <span class="row">
+                <b class="amount">{{ yuan(order.totalAmount) }}</b>
+                <span class="time">{{ formatWhen(order.createdAt) }}</span>
+              </span>
             </button>
           </li>
         </ul>
@@ -249,9 +280,12 @@ function updateOrder(number: string, action: 'pay' | 'close' | 'receive' | 'refu
 .order-list {
   display: grid;
   gap: 8px;
+  max-height: 430px;
   margin: 0;
-  padding: 0;
+  padding: 0 4px 0 0;
   list-style: none;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 .order-link {
@@ -270,15 +304,55 @@ function updateOrder(number: string, action: 'pay' | 'close' | 'receive' | 'refu
   border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
 }
 
-.order-link .number {
-  font-size: 12px;
-  color: var(--muted);
-  overflow-wrap: anywhere;
+.order-link .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
 }
 
-.order-link .meta {
-  font-size: 13.5px;
-  color: var(--ink);
+.order-link .number {
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.order-link .amount {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.order-link .time {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.empty-orders {
+  margin: 0;
+  padding: 34px 20px;
+  font-size: 13px;
+  text-align: center;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-md);
+}
+
+.skeleton {
+  height: 76px;
+  background: linear-gradient(90deg, #f1ece5 25%, #faf7f2 37%, #f1ece5 63%);
+  background-size: 400% 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  animation: shimmer 1.4s ease infinite;
+}
+
+@keyframes shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
 }
 
 .order-detail {
