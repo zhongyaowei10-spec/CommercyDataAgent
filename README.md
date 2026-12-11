@@ -40,6 +40,8 @@ docker compose -p commerce-demo up -d --build --wait
 - 运营与管理员打开[管理后台](http://localhost:8080/admin/)。
 - [依赖健康检查](http://localhost:8080/api/health)显示应用到 MySQL 与 Milvus 的连接状态。
 
+后台登录后选择「经营看板」，可按日期、商品和成交品类查询实付金额、支付订单数、销量及退款金额。支持日趋势、商品和品类排行、上周同期比较与交易明细。页面展示本轮规则版本，下钻沿用本轮起止时刻及规则版本。
+
 演示用户为 `customer-a`、`customer-b`、`operator-a`、`operator-b`、`admin`，密码均为 `CommerceDemo123!`。账户与种子订单仅由 `demo` 配置初始化。用顾客 A 登录后可读取 `/api/customer/orders/DEMO-ORDER-A`。两个后台角色可通过各自授权的访问接口验证权限。
 
 ## 验证
@@ -48,6 +50,15 @@ docker compose -p commerce-demo up -d --build --wait
 pnpm --dir frontend test
 .\backend\mvnw.cmd -f backend/pom.xml test
 pnpm --dir frontend run e2e commerce-demo
+```
+
+共享指标与看板验收使用独立的测试 Compose 项目。
+
+```powershell
+pwsh -NoProfile -File tests/analytics-smoke.ps1 -ProjectName commerce-dataagent-task3-test
+$env:COMMERCE_TEST_URL = 'http://127.0.0.1:18087'
+$env:COMMERCE_TEST_PROJECT = 'commerce-dataagent-task3-test'
+pnpm --dir frontend exec playwright test tests/browser/analytics.spec.cjs --workers=1
 ```
 
 可通过不同的 Compose 项目名和端口初始化一组全新的演示数据。

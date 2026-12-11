@@ -1,7 +1,7 @@
 import { createApp, h } from 'vue';
 import AccessScreen from '../shared/AccessScreen.vue';
-import FulfillmentScreen from './FulfillmentScreen.vue';
+import AdminScreen from './AdminScreen.vue';
 
 createApp({
-  render: () => h(AccessScreen, { area: 'admin' }, { default: () => h(FulfillmentScreen) }),
+  render: () => h(AccessScreen, { area: 'admin' }, { default: () => h(AdminScreen) }),
 }).mount('#app');
