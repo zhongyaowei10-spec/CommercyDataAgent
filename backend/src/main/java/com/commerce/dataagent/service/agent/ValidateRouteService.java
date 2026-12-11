@@ -1,0 +1,65 @@
+package com.commerce.dataagent.service.agent;
+
+import com.commerce.dataagent.domain.dto.agent.AgentRunState;
+import com.commerce.dataagent.domain.entity.AnalyticsRule;
+import com.commerce.dataagent.domain.rule.agent.AgentRoutingRules;
+import com.commerce.dataagent.domain.dto.agent.RouteDecision;
+import com.commerce.dataagent.mapper.AnalyticsMapper;
+import com.commerce.dataagent.mapper.AgentFilterMapper;
+import com.commerce.dataagent.domain.dto.agent.AgentIntentCandidate;
+import java.util.List;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import org.springframework.stereotype.Service;
+
+/** 根据同版规则、授权目录与待补条件决定是否允许经营查询。 */
+@Service
+public class ValidateRouteService {
+    private final AgentRoutingRules rules;
+    private final AnalyticsMapper mapper;
+    private final AgentFilterMapper filters;
+    public ValidateRouteService(AgentRoutingRules rules, AnalyticsMapper mapper, AgentFilterMapper filters) {
+        this.rules = rules; this.mapper = mapper; this.filters = filters;
+    }
+    public void apply(AgentRunState run) {
+        try {
+            if (!resolveFilters(run.getCandidate())) {
+                run.setRoute(RouteDecision.CLARIFY);
+                run.setMessage("商品或品类未找到唯一匹配，请重新说明。");
+                return;
+            }
+            Set<String> metrics = new LinkedHashSet<>();
+            for (AnalyticsRule rule : mapper.rules(run.getReleaseVersion())) {
+                metrics.add(rule.getMetricId());
+            }
+            rules.validate(run, metrics);
+        } catch (RuntimeException failure) {
+            run.setRoute(RouteDecision.RETRYABLE_FAILURE);
+            run.setMessage("规则校验暂不可用，请重试。");
+            run.setFailureCode("RULES_UNAVAILABLE");
+        }
+    }
+
+    private boolean resolveFilters(AgentIntentCandidate candidate) {
+        if (candidate == null || candidate.getOverrides() == null) {
+            return true;
+        }
+        if (candidate.getOverrides().contains("category")) {
+            if (candidate.getCategoryName() != null) {
+                List<Long> found = filters.categories(candidate.getCategoryName());
+                if (found.size() != 1) { return false; }
+                candidate.setCategoryId(found.getFirst());
+            }
+            if (candidate.getCategoryId() != null && !filters.categoryExists(candidate.getCategoryId())) { return false; }
+        }
+        if (candidate.getOverrides().contains("sku")) {
+            if (candidate.getSkuName() != null) {
+                List<Long> found = filters.skus(candidate.getSkuName());
+                if (found.size() != 1) { return false; }
+                candidate.setSkuId(found.getFirst());
+            }
+            if (candidate.getSkuId() != null && !filters.skuExists(candidate.getSkuId())) { return false; }
+        }
+        return true;
+    }
+}

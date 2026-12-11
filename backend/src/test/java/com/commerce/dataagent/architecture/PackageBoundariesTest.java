@@ -1,0 +1,84 @@
+package com.commerce.dataagent.architecture;
+
+import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.core.importer.ImportOption;
+import org.junit.jupiter.api.Test;
+
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
+
+/**
+ * 将包职责和依赖方向纳入现有 Maven 测试，避免后续功能重新混入错误层级。
+ */
+class PackageBoundariesTest {
+    private static final String ROOT = "com.commerce.dataagent.";
+    private static final JavaClasses PRODUCTION_CLASSES = new ClassFileImporter()
+            .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+            .importPackages("com.commerce.dataagent");
+
+    @Test
+    void servicesResideInBusinessPackagesAndHaveServiceNames() {
+        classes().that().resideInAPackage(ROOT + "service..")
+                .and().areTopLevelClasses()
+                .should().haveSimpleNameEndingWith("Service")
+                .andShould().resideOutsideOfPackage(ROOT + "service")
+                .check(PRODUCTION_CLASSES);
+    }
+
+    @Test
+    void servicesDoNotDependOnEntryPointsOrRemoteProtocols() {
+        noClasses().that().resideInAPackage(ROOT + "service..")
+                .should().dependOnClassesThat().resideInAnyPackage(
+                        ROOT + "controller..", ROOT + "job..", "java.net.http..",
+                        "org.springframework.web.client..", "io.milvus..", "org.springframework.ai..")
+                .check(PRODUCTION_CLASSES);
+    }
+
+    @Test
+    void servicesDelegateAuthenticationContextAccessToSecurity() {
+        noClasses().that().resideInAPackage(ROOT + "service..")
+                .should().dependOnClassesThat()
+                .haveFullyQualifiedName("org.springframework.security.core.context.SecurityContextHolder")
+                .check(PRODUCTION_CLASSES);
+    }
+
+    @Test
+    void integrationsDoNotDependOnBusinessServicesOrMappers() {
+        noClasses().that().resideInAPackage(ROOT + "integration..")
+                .should().dependOnClassesThat().resideInAnyPackage(
+                        ROOT + "controller..", ROOT + "service..", ROOT + "mapper..", ROOT + "job..")
+                .check(PRODUCTION_CLASSES);
+    }
+
+    @Test
+    void businessRulesDoNotAccessServicesOrInfrastructure() {
+        noClasses().that().resideInAPackage(ROOT + "domain.rule..")
+                .should().dependOnClassesThat().resideInAnyPackage(
+                        ROOT + "controller..", ROOT + "service..", ROOT + "mapper..",
+                        ROOT + "integration..", ROOT + "job..", ROOT + "security..")
+                .check(PRODUCTION_CLASSES);
+    }
+
+    @Test
+    void scheduledEntriesDoNotAccessPersistenceOrIntegrations() {
+        noClasses().that().resideInAPackage(ROOT + "job..")
+                .should().dependOnClassesThat().resideInAnyPackage(
+                        ROOT + "mapper..", ROOT + "integration..", ROOT + "domain.rule..")
+                .check(PRODUCTION_CLASSES);
+    }
+
+    @Test
+    void controllersDoNotBypassBusinessServices() {
+        noClasses().that().resideInAPackage(ROOT + "controller..")
+                .should().dependOnClassesThat().resideInAnyPackage(
+                        ROOT + "mapper..", ROOT + "integration..", ROOT + "domain.rule..")
+                .check(PRODUCTION_CLASSES);
+    }
+
+    @Test
+    void packagesAreFreeOfCycles() {
+        slices().matching(ROOT + "(**)").should().beFreeOfCycles().check(PRODUCTION_CLASSES);
+    }
+}
