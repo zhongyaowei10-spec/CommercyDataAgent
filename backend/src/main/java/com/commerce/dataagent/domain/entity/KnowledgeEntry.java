@@ -1,8 +1,15 @@
 package com.commerce.dataagent.domain.entity;
 
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
 /**
  * 知识条目的持久化实体，所属草稿或发布版本由调用方指定。
  */
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
 public class KnowledgeEntry {
     private String entryId;
     private String knowledgeType;
@@ -11,60 +18,4 @@ public class KnowledgeEntry {
     private String targetId;
     private String expectedIntent;
     private boolean enabled = true;
-
-    public String getEntryId() {
-        return entryId;
-    }
-
-    public void setEntryId(String entryId) {
-        this.entryId = entryId;
-    }
-
-    public String getKnowledgeType() {
-        return knowledgeType;
-    }
-
-    public void setKnowledgeType(String knowledgeType) {
-        this.knowledgeType = knowledgeType;
-    }
-
-    public String getTitle() {
-        return title;
-    }
-
-    public void setTitle(String title) {
-        this.title = title;
-    }
-
-    public String getBody() {
-        return body;
-    }
-
-    public void setBody(String body) {
-        this.body = body;
-    }
-
-    public String getTargetId() {
-        return targetId;
-    }
-
-    public void setTargetId(String targetId) {
-        this.targetId = targetId;
-    }
-
-    public String getExpectedIntent() {
-        return expectedIntent;
-    }
-
-    public void setExpectedIntent(String expectedIntent) {
-        this.expectedIntent = expectedIntent;
-    }
-
-    public boolean getEnabled() {
-        return enabled;
-    }
-
-    public void setEnabled(boolean enabled) {
-        this.enabled = enabled;
-    }
 }

@@ -1,5 +1,11 @@
 package com.commerce.dataagent.domain.vo.agent;
 
+import lombok.Getter;
+import lombok.Setter;
+
+/** 问数使用的知识证据，保留来源及版本以供结果追溯。 */
+@Getter
+@Setter
 public class AgentEvidenceVO {
     private String entryId;
     private String knowledgeType;
@@ -8,20 +14,4 @@ public class AgentEvidenceVO {
     private String targetId;
     private String version;
     private String source;
-
-    public String getEntryId() { return entryId; }
-    public void setEntryId(String entryId) { this.entryId = entryId; }
-    public String getKnowledgeType() { return knowledgeType; }
-    public void setKnowledgeType(String knowledgeType) { this.knowledgeType = knowledgeType; }
-    public String getTitle() { return title; }
-    public void setTitle(String title) { this.title = title; }
-    public String getBody() { return body; }
-    public void setBody(String body) { this.body = body; }
-    public String getTargetId() { return targetId; }
-    public void setTargetId(String targetId) { this.targetId = targetId; }
-    public String getVersion() { return version; }
-    public void setVersion(String version) { this.version = version; }
-    public String getSource() { return source; }
-    public void setSource(String source) { this.source = source; }
 }
-

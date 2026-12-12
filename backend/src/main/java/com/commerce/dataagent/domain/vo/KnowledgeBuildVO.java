@@ -1,13 +1,20 @@
 package com.commerce.dataagent.domain.vo;
 
 import java.time.Instant;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.Setter;
 
+/** 候选构建与生效状态视图，冻结模型身份用于校验索引兼容性。 */
+@Getter
+@Setter
 public class KnowledgeBuildVO {
     private String version;
     private long draftId;
     private long draftRevision;
     private String requestedBy;
     private String status;
+    /** 候选冻结的模型身份，模型及维度变化后须重新构建。 */
     private String modelId;
     private int dimensions;
     private String collectionName;
@@ -19,141 +26,11 @@ public class KnowledgeBuildVO {
     private Instant activatedAt;
     private String activatedBy;
     private String activationError;
+    // 保留既有 isActive() 契约，其他 boolean 属性沿用 getX 命名。
+    @Getter(AccessLevel.NONE)
     private boolean active;
-
-    public String getVersion() {
-        return version;
-    }
-
-    public void setVersion(String version) {
-        this.version = version;
-    }
-
-    public long getDraftId() {
-        return draftId;
-    }
-
-    public void setDraftId(long draftId) {
-        this.draftId = draftId;
-    }
-
-    public long getDraftRevision() {
-        return draftRevision;
-    }
-
-    public void setDraftRevision(long draftRevision) {
-        this.draftRevision = draftRevision;
-    }
-
-    public String getRequestedBy() {
-        return requestedBy;
-    }
-
-    public void setRequestedBy(String requestedBy) {
-        this.requestedBy = requestedBy;
-    }
-
-    public String getStatus() {
-        return status;
-    }
-
-    public void setStatus(String status) {
-        this.status = status;
-    }
-
-    public String getModelId() {
-        return modelId;
-    }
-
-    public void setModelId(String modelId) {
-        this.modelId = modelId;
-    }
-
-    public int getDimensions() {
-        return dimensions;
-    }
-
-    public void setDimensions(int dimensions) {
-        this.dimensions = dimensions;
-    }
-
-    public String getCollectionName() {
-        return collectionName;
-    }
-
-    public void setCollectionName(String collectionName) {
-        this.collectionName = collectionName;
-    }
-
-    public int getAttempts() {
-        return attempts;
-    }
-
-    public void setAttempts(int attempts) {
-        this.attempts = attempts;
-    }
-
-    public int getIndexedCount() {
-        return indexedCount;
-    }
-
-    public void setIndexedCount(int indexedCount) {
-        this.indexedCount = indexedCount;
-    }
-
-    public String getError() {
-        return error;
-    }
-
-    public void setError(String error) {
-        this.error = error;
-    }
-
-    public Instant getCreatedAt() {
-        return createdAt;
-    }
-
-    public void setCreatedAt(Instant createdAt) {
-        this.createdAt = createdAt;
-    }
-
-    public Instant getCompletedAt() {
-        return completedAt;
-    }
-
-    public void setCompletedAt(Instant completedAt) {
-        this.completedAt = completedAt;
-    }
-
-    public Instant getActivatedAt() {
-        return activatedAt;
-    }
-
-    public void setActivatedAt(Instant activatedAt) {
-        this.activatedAt = activatedAt;
-    }
-
-    public String getActivatedBy() {
-        return activatedBy;
-    }
-
-    public void setActivatedBy(String activatedBy) {
-        this.activatedBy = activatedBy;
-    }
-
-    public String getActivationError() {
-        return activationError;
-    }
-
-    public void setActivationError(String activationError) {
-        this.activationError = activationError;
-    }
 
     public boolean isActive() {
         return active;
-    }
-
-    public void setActive(boolean active) {
-        this.active = active;
     }
 }

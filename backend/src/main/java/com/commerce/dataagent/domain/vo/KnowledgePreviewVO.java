@@ -1,31 +1,13 @@
 package com.commerce.dataagent.domain.vo;
 
+import lombok.Getter;
+import lombok.Setter;
+
+/** 同一草稿修订下当前规则与候选规则的对比试算结果。 */
+@Getter
+@Setter
 public class KnowledgePreviewVO {
     private long revision;
     private AnalyticsDashboardVO current;
     private AnalyticsDashboardVO candidate;
-
-    public long getRevision() {
-        return revision;
-    }
-
-    public void setRevision(long revision) {
-        this.revision = revision;
-    }
-
-    public AnalyticsDashboardVO getCurrent() {
-        return current;
-    }
-
-    public void setCurrent(AnalyticsDashboardVO current) {
-        this.current = current;
-    }
-
-    public AnalyticsDashboardVO getCandidate() {
-        return candidate;
-    }
-
-    public void setCandidate(AnalyticsDashboardVO candidate) {
-        this.candidate = candidate;
-    }
 }

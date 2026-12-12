@@ -2,7 +2,12 @@ package com.commerce.dataagent.domain.po;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import lombok.Getter;
+import lombok.Setter;
 
+/** 经营分析的订单明细查询投影，事件时间与所选指标口径对应。 */
+@Getter
+@Setter
 public class AnalyticsDetailPO {
     private String orderNumber;
     private long skuId;
@@ -11,78 +16,7 @@ public class AnalyticsDetailPO {
     private long categoryId;
     private String categoryName;
     private int quantity;
+    /** 明细金额，单位元，取所选指标对应的交易口径。 */
     private BigDecimal amount;
     private Instant occurredAt;
-
-    public String getOrderNumber() {
-        return orderNumber;
-    }
-
-    public void setOrderNumber(String orderNumber) {
-        this.orderNumber = orderNumber;
-    }
-
-    public long getSkuId() {
-        return skuId;
-    }
-
-    public void setSkuId(long skuId) {
-        this.skuId = skuId;
-    }
-
-    public String getSkuCode() {
-        return skuCode;
-    }
-
-    public void setSkuCode(String skuCode) {
-        this.skuCode = skuCode;
-    }
-
-    public String getProductName() {
-        return productName;
-    }
-
-    public void setProductName(String productName) {
-        this.productName = productName;
-    }
-
-    public long getCategoryId() {
-        return categoryId;
-    }
-
-    public void setCategoryId(long categoryId) {
-        this.categoryId = categoryId;
-    }
-
-    public String getCategoryName() {
-        return categoryName;
-    }
-
-    public void setCategoryName(String categoryName) {
-        this.categoryName = categoryName;
-    }
-
-    public int getQuantity() {
-        return quantity;
-    }
-
-    public void setQuantity(int quantity) {
-        this.quantity = quantity;
-    }
-
-    public BigDecimal getAmount() {
-        return amount;
-    }
-
-    public void setAmount(BigDecimal amount) {
-        this.amount = amount;
-    }
-
-    public Instant getOccurredAt() {
-        return occurredAt;
-    }
-
-    public void setOccurredAt(Instant occurredAt) {
-        this.occurredAt = occurredAt;
-    }
 }

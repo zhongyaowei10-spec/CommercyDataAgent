@@ -1,40 +1,24 @@
 package com.commerce.dataagent.domain.dto;
 
-import java.time.LocalDate;
 import java.time.Instant;
+import java.time.LocalDate;
+import lombok.Getter;
+import lombok.Setter;
 import org.springframework.format.annotation.DateTimeFormat;
 
+/** 经营分析查询条件；缺省查询最近七天，精确区间用于固定下钻范围。 */
+@Getter
+@Setter
 public class AnalyticsQuery {
+    /** 精确 UTC 区间起点，包含该时刻；与 rangeEnd 同时提供。 */
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
     private Instant rangeStart;
+    /** 精确 UTC 区间终点，不包含该时刻。 */
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
     private Instant rangeEnd;
 
-    public Instant getRangeStart() {
-        return rangeStart;
-    }
-
-    public void setRangeStart(Instant rangeStart) {
-        this.rangeStart = rangeStart;
-    }
-
-    public Instant getRangeEnd() {
-        return rangeEnd;
-    }
-
-    public void setRangeEnd(Instant rangeEnd) {
-        this.rangeEnd = rangeEnd;
-    }
-
+    /** 为空时使用当前可读版本，下钻时沿用看板返回的版本。 */
     private String ruleVersion;
-
-    public String getRuleVersion() {
-        return ruleVersion;
-    }
-
-    public void setRuleVersion(String ruleVersion) {
-        this.ruleVersion = ruleVersion;
-    }
 
     private LocalDate startDate;
     private LocalDate endDate;
@@ -43,78 +27,7 @@ public class AnalyticsQuery {
     private Long categoryId;
     private boolean compare;
     private String metric = "paidAmount";
+    /** 每页默认 50 条，实际范围由业务服务校验。 */
     private int limit = 50;
     private int offset;
-
-    public LocalDate getStartDate() {
-        return startDate;
-    }
-
-    public void setStartDate(LocalDate startDate) {
-        this.startDate = startDate;
-    }
-
-    public LocalDate getEndDate() {
-        return endDate;
-    }
-
-    public void setEndDate(LocalDate endDate) {
-        this.endDate = endDate;
-    }
-
-    public String getPeriod() {
-        return period;
-    }
-
-    public void setPeriod(String period) {
-        this.period = period;
-    }
-
-    public Long getSkuId() {
-        return skuId;
-    }
-
-    public void setSkuId(Long skuId) {
-        this.skuId = skuId;
-    }
-
-    public Long getCategoryId() {
-        return categoryId;
-    }
-
-    public void setCategoryId(Long categoryId) {
-        this.categoryId = categoryId;
-    }
-
-    public boolean getCompare() {
-        return compare;
-    }
-
-    public void setCompare(boolean compare) {
-        this.compare = compare;
-    }
-
-    public String getMetric() {
-        return metric;
-    }
-
-    public void setMetric(String metric) {
-        this.metric = metric;
-    }
-
-    public int getLimit() {
-        return limit;
-    }
-
-    public void setLimit(int limit) {
-        this.limit = limit;
-    }
-
-    public int getOffset() {
-        return offset;
-    }
-
-    public void setOffset(int offset) {
-        this.offset = offset;
-    }
 }

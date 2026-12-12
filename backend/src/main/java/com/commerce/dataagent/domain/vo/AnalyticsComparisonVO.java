@@ -1,62 +1,20 @@
 package com.commerce.dataagent.domain.vo;
 
+import com.commerce.dataagent.domain.dto.AnalyticsRange;
 import java.math.BigDecimal;
 import java.util.Map;
-import com.commerce.dataagent.domain.dto.AnalyticsRange;
+import lombok.Getter;
+import lombok.Setter;
 
+/** 固定规则版本下的同期比较结果，百分比无法计算时返回原因。 */
+@Getter
+@Setter
 public class AnalyticsComparisonVO {
     private String ruleVersion;
     private AnalyticsRange range;
     private Map<String, BigDecimal> previousMetrics;
     private BigDecimal paidDifference;
+    /** 百分比数值；分母为零等不可计算场景返回 null。 */
     private BigDecimal paidChangePercent;
     private String percentageMessage;
-
-    public String getRuleVersion() {
-        return ruleVersion;
-    }
-
-    public void setRuleVersion(String ruleVersion) {
-        this.ruleVersion = ruleVersion;
-    }
-
-    public AnalyticsRange getRange() {
-        return range;
-    }
-
-    public void setRange(AnalyticsRange range) {
-        this.range = range;
-    }
-
-    public Map<String, BigDecimal> getPreviousMetrics() {
-        return previousMetrics;
-    }
-
-    public void setPreviousMetrics(Map<String, BigDecimal> previousMetrics) {
-        this.previousMetrics = previousMetrics;
-    }
-
-    public BigDecimal getPaidDifference() {
-        return paidDifference;
-    }
-
-    public void setPaidDifference(BigDecimal paidDifference) {
-        this.paidDifference = paidDifference;
-    }
-
-    public BigDecimal getPaidChangePercent() {
-        return paidChangePercent;
-    }
-
-    public void setPaidChangePercent(BigDecimal paidChangePercent) {
-        this.paidChangePercent = paidChangePercent;
-    }
-
-    public String getPercentageMessage() {
-        return percentageMessage;
-    }
-
-    public void setPercentageMessage(String percentageMessage) {
-        this.percentageMessage = percentageMessage;
-    }
 }

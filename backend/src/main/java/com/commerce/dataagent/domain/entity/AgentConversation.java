@@ -1,30 +1,24 @@
 package com.commerce.dataagent.domain.entity;
 
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+/** 问数会话持久化状态，保存已确认条件、待补条件及运行租约。 */
+@NoArgsConstructor
+@AllArgsConstructor
+@Getter
+@Setter
 public class AgentConversation {
     private Long id;
     private long ownerId;
     private String initialJson;
     private String confirmedJson;
     private String draftJson;
+    /** 未确认字段的持久化快照，不得直接作为已确认查询条件执行。 */
     private String pendingJson;
+    /** 运行租约令牌仅用于任务抢占，不得写入日志或返回接口。 */
     private String runToken;
     private java.time.Instant createdAt;
-
-    public Long getId() { return id; }
-    public void setId(Long id) { this.id = id; }
-    public long getOwnerId() { return ownerId; }
-    public void setOwnerId(long ownerId) { this.ownerId = ownerId; }
-    public String getInitialJson() { return initialJson; }
-    public void setInitialJson(String initialJson) { this.initialJson = initialJson; }
-    public String getConfirmedJson() { return confirmedJson; }
-    public void setConfirmedJson(String confirmedJson) { this.confirmedJson = confirmedJson; }
-    public String getDraftJson() { return draftJson; }
-    public void setDraftJson(String draftJson) { this.draftJson = draftJson; }
-    public String getPendingJson() { return pendingJson; }
-    public void setPendingJson(String pendingJson) { this.pendingJson = pendingJson; }
-    public String getRunToken() { return runToken; }
-    public void setRunToken(String runToken) { this.runToken = runToken; }
-    public java.time.Instant getCreatedAt() { return createdAt; }
-    public void setCreatedAt(java.time.Instant createdAt) { this.createdAt = createdAt; }
 }
-
