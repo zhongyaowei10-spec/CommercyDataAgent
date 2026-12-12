@@ -1,0 +1,80 @@
+package com.commerce.dataagent.integration.query;
+
+import com.commerce.dataagent.domain.dto.sql.*;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.sql.*;
+import java.time.Instant;
+import java.util.*;
+import java.util.concurrent.Semaphore;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.json.JsonMapper;
+
+/** 独立只读凭据执行有界查询，绝不复用应用写连接。 */
+@Component
+public class ReadOnlyQueryClient {
+    private final boolean enabled;
+    private final String url;
+    private final String username;
+    private final String password;
+    private final Semaphore permits=new Semaphore(4);
+    private final JsonMapper json=JsonMapper.builder().build();
+
+    public ReadOnlyQueryClient(@Value("${commerce.sql.enabled:false}") boolean enabled,
+            @Value("${commerce.sql.url:}") String url,@Value("${commerce.sql.username:}") String username,
+            @Value("${commerce.sql.password:}") String password,@Value("${spring.datasource.username:}") String writer) {
+        this.enabled=enabled; this.url=url; this.username=username; this.password=password;
+        if (enabled && (url.isBlank() || !url.startsWith("jdbc:mysql://") || username.isBlank() || password.isBlank()
+                || username.equalsIgnoreCase(writer) || username.equalsIgnoreCase("root"))) { throw new IllegalStateException("SQL通道必须配置独立只读MySQL凭据。"); }
+    }
+    public boolean available() { return enabled; }
+
+    public SqlResult execute(ValidatedSql query) {
+        if (!enabled) { throw new IllegalStateException("SQL问数尚未启用。"); }
+        String database=url.split("\\?",2)[0]; database=database.substring(database.lastIndexOf('/')+1);
+        if (!database.equals(query.schema())) { throw new IllegalStateException("查询连接与授权目录不一致。"); }
+        if (!permits.tryAcquire()) { throw new IllegalStateException("SQL查询繁忙，请稍后重试。"); }
+        long started=System.nanoTime(); Instant executed=Instant.now();
+        String boundedUrl=url+(url.contains("?") ? "&" : "?")+"connectTimeout=3000&socketTimeout=6000&queryTimeoutKillsConnection=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true";
+        try (Connection connection=DriverManager.getConnection(boundedUrl,username,password)) {
+            connection.setReadOnly(true); connection.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ); connection.setAutoCommit(false);
+            try (Statement settings=connection.createStatement()) { settings.execute("SET SESSION MAX_EXECUTION_TIME=5000"); }
+            try (PreparedStatement statement=connection.prepareStatement("SELECT * FROM ("+query.sql()+") AS bounded_query LIMIT 1001")) {
+                statement.setQueryTimeout(5); statement.setMaxRows(1001);
+                for (int i=0;i<query.parameters().size();i++) { bind(statement,i+1,query.parameters().get(i)); }
+                try (ResultSet result=statement.executeQuery()) {
+                    ResultSetMetaData metadata=result.getMetaData(); int count=metadata.getColumnCount();
+                    if (count>150) { throw new IllegalStateException("结果列超过150列。"); }
+                    List<SqlColumn> columns=new ArrayList<>();
+                    for (int i=1;i<=count;i++) { columns.add(new SqlColumn(metadata.getColumnLabel(i),metadata.getColumnTypeName(i),null)); }
+                    List<List<Object>> rows=new ArrayList<>(); int bytes=json.writeValueAsString(columns).getBytes(StandardCharsets.UTF_8).length; boolean truncated=false;
+                    while (result.next()) {
+                        if (rows.size()>=1000) { truncated=true; break; }
+                        List<Object> row=new ArrayList<>();
+                        for (int i=1;i<=count;i++) {
+                            Object cell=result.getObject(i);
+                            if (cell instanceof Timestamp t) { cell=t.toInstant().toString(); }
+                            else if (cell instanceof java.sql.Date || cell instanceof java.sql.Time) { cell=cell.toString(); }
+                            else if (cell!=null && !(cell instanceof Number) && !(cell instanceof String) && !(cell instanceof Boolean)) { throw new IllegalStateException("不支持的结果数据类型。"); }
+                            row.add(cell);
+                        }
+                        bytes+=json.writeValueAsString(row).getBytes(StandardCharsets.UTF_8).length+1;
+                        if (bytes>1024*1024) { truncated=true; break; }
+                        rows.add(Collections.unmodifiableList(row));
+                    }
+                    return new SqlResult(List.copyOf(columns),List.copyOf(rows),truncated,executed,(System.nanoTime()-started)/1_000_000);
+                }
+            }
+        } catch (SQLException failure) { throw new IllegalStateException("SQL查询失败或超时。",failure); }
+        finally { permits.release(); }
+    }
+
+    private void bind(PreparedStatement statement,int index,Object value) throws SQLException {
+        if (value==null || value instanceof Boolean || value instanceof Integer || value instanceof Long || value instanceof BigDecimal) { statement.setObject(index,value); return; }
+        if (value instanceof Double d && Double.isFinite(d)) { statement.setDouble(index,d); return; }
+        if (value instanceof String text && text.length()<=1000) { statement.setString(index,text); return; }
+        if (value instanceof Instant time) { statement.setTimestamp(index,Timestamp.from(time)); return; }
+        throw new IllegalArgumentException("SQL参数类型或长度无效。");
+    }
+}
