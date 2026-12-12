@@ -6,6 +6,7 @@ defineProps<{ session: Session; role: string; active: string; crumb: string }>()
 defineEmits<{ navigate: [key: string]; 'sign-out': [] }>();
 
 const items = [
+  { key: 'business', label: '商品与库存', icon: 'clipboard' },
   { key: 'fulfillment', label: '订单履约', icon: 'clipboard' },
   { key: 'analytics', label: '经营看板', icon: 'chart' },
   { key: 'knowledge', label: '知识与规则', icon: 'book', adminOnly: true },

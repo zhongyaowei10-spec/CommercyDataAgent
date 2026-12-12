@@ -13,8 +13,9 @@ const screens = {
   analytics: defineAsyncComponent(() => import('./AnalyticsScreen.vue')),
   knowledge: defineAsyncComponent(() => import('./KnowledgeScreen.vue')),
   agent: defineAsyncComponent(() => import('./AgentScreen.vue')),
+  business: defineAsyncComponent(() => import('./BusinessScreen.vue')),
 };
-const crumbs: Record<Panel, string> = { fulfillment: '订单履约', analytics: '经营看板', knowledge: '知识与规则', agent: '经营问数' };
+const crumbs: Record<Panel, string> = { fulfillment: '订单履约', analytics: '经营看板', knowledge: '知识与规则', agent: '经营问数', business: '商品与库存' };
 const initial = parseAdminLocation(window.location.hash, props.role);
 const active = ref<Panel>(/^#agent-\d+$/.test(window.location.hash) ? 'agent' : initial.module);
 const message = ref(active.value === 'agent' ? '' : initial.message);
@@ -25,7 +26,7 @@ const agentRestore = ref(active.value === 'agent');
 const agentKey = ref(0);
 const screenProps = computed(() => {
   if (active.value === 'analytics') return { navigation: navigation.value };
-  if (active.value === 'agent') return { initial: agentConditions.value, restore: agentRestore.value };
+  if (active.value === 'agent') return { initial: agentConditions.value, restore: agentRestore.value, role: props.role };
   return {};
 });
 let observedHash = window.location.hash;

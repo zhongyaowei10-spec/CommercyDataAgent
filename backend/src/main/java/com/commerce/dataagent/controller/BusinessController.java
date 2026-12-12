@@ -22,5 +22,8 @@ public class BusinessController {
     @PostMapping("/skus") public Map<String,Long> sku(@RequestBody CatalogRequest r) { return Map.of("id",catalog.saveSku(null,r)); }
     @PutMapping("/skus/{id}") public Map<String,Long> sku(@PathVariable long id,@RequestBody CatalogRequest r) { return Map.of("id",catalog.saveSku(id,r)); }
     @GetMapping("/skus/{id}/movements") public List<Map<String,Object>> movements(@PathVariable long id,@RequestParam(defaultValue="0") long after) { return catalog.movements(id,after); }
-    @PostMapping("/skus/{id}/adjust") public void adjust(@PathVariable long id,@RequestBody StockAdjustment r) { inventory.adjust(id,r.getQuantity(),r.getReason(),r.getRemark(),r.getKey()); }
+    @PostMapping("/skus/{id}/adjust") public Map<String,String> adjust(@PathVariable long id,@RequestBody StockAdjustment r) {
+        if (r==null) { throw com.commerce.dataagent.exception.OrderFailure.invalid("请填写库存调整。"); }
+        inventory.adjust(id,r.getQuantity(),r.getReason(),r.getRemark(),r.getKey()); return Map.of("status","ADJUSTED");
+    }
 }

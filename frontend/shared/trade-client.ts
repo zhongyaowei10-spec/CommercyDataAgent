@@ -59,6 +59,7 @@ async function read<T>(response: Response): Promise<T> {
 export type TradeClient = {
   getTrade<T>(path: string): Promise<T>;
   postTrade<T>(path: string, data?: unknown): Promise<T>;
+  putTrade?<T>(path: string, data?: unknown): Promise<T>;
 };
 
 export function createTradeClient(request: typeof fetch = fetch, isCurrent: () => boolean = () => true): TradeClient {
@@ -85,7 +86,12 @@ export function createTradeClient(request: typeof fetch = fetch, isCurrent: () =
       body: data === undefined ? undefined : JSON.stringify(data),
     });
   }
-  return { getTrade, postTrade };
+  async function putTrade<T>(path: string, data?: unknown): Promise<T> {
+    const csrf = await getTrade<{ headerName: string; token: string }>('/api/auth/csrf');
+    return requestData<T>(path, { method: 'PUT', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', [csrf.headerName]: csrf.token }, body: JSON.stringify(data) });
+  }
+  return { getTrade, postTrade, putTrade };
 }
 
 const defaultClient = createTradeClient();

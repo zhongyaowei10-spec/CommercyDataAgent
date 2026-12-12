@@ -7,15 +7,17 @@ import { createAnalyticsClient, type Details } from '../shared/analytics-client'
 import { useWorkspaceTrade } from '../shared/workspace-session';
 
 const trade = useWorkspaceTrade();
-const { askAgent, listConversations, readConversation, retryAgent, startConversation } = createAgentClient(trade);
+const { askAgent, listConversations, readConversation, retryAgent, startConversation, sqlStatus, prepareSqlIndex } = createAgentClient(trade);
 const { details } = createAnalyticsClient(trade);
 
-const props = defineProps<{ initial?: AgentConditions | null; restore?: boolean }>();
+const props = defineProps<{ initial?: AgentConditions | null; restore?: boolean; role?: string }>();
 const conversation = ref<Conversation | null>(null);
 const history = ref<Conversation[]>([]);
 const question = ref('');
 const busy = ref(false);
 const error = ref('');
+const mode = ref<'METRIC' | 'SQL'>('METRIC');
+const sql = ref({ enabled: false, ready: false });
 const detail = ref<Details | null>(null);
 const detailTurn = ref<AgentTurn | null>(null);
 const names: Record<string, string> = { paidAmount: '实付金额', paidOrders: '支付订单数', quantity: '销量', refundAmount: '退款金额' };
@@ -44,13 +46,14 @@ async function perform(action: () => Promise<void>) {
 function choose(id: number) {
   return perform(async () => {
     conversation.value = await readConversation(id);
+    mode.value = conversation.value.mode ?? 'METRIC';
     detail.value = null;
     window.history.replaceState(null, '', '#agent-' + id);
   });
 }
 function create(initial?: AgentConditions) {
   return perform(async () => {
-    conversation.value = await startConversation(initial);
+    conversation.value = await startConversation(initial, mode.value);
     history.value = await listConversations();
     detail.value = null;
     window.history.replaceState(null, '', '#agent-' + conversation.value.id);
@@ -79,7 +82,11 @@ function openDetails(turn: AgentTurn, offset = 0) {
     detailTurn.value = turn;
   });
 }
+function prepareSql() {
+  return perform(async () => { await prepareSqlIndex(); sql.value = await sqlStatus(); });
+}
 onMounted(async () => {
+  try { sql.value = await sqlStatus(); } catch { /* 兼容未启用SQL的旧服务，保留现有指标问数。 */ }
   await perform(async () => { history.value = await listConversations(); });
   const restored = props.restore && /^#agent-(\d+)$/.exec(window.location.hash);
   if (restored) await choose(Number(restored[1]));
@@ -95,6 +102,9 @@ onMounted(async () => {
         <p class="sub">贴住看板条件提问；每轮回答都按当时生效的规则版本存档。</p>
       </div>
       <div class="head-actions">
+        <label v-if="sql.enabled" class="history">问数方式
+          <select v-model="mode" :disabled="busy" @change="create()"><option value="METRIC">指标问数</option><option value="SQL">SQL问数</option></select>
+        </label>
         <label class="history">历史会话
           <select :disabled="busy" :value="conversation?.id" @change="choose(Number(($event.target as HTMLSelectElement).value))">
             <option v-for="item in history" :key="item.id" :value="item.id">会话 {{ item.id }} · {{ when(item.createdAt) }}</option>
@@ -104,12 +114,16 @@ onMounted(async () => {
       </div>
     </header>
 
+    <p v-if="mode === 'SQL' && !sql.ready" class="conditions">
+      SQL目录未就绪，请由管理员准备索引。
+      <button v-if="role === 'ADMIN'" type="button" class="ghost" :disabled="busy" @click="prepareSql">准备SQL目录索引</button>
+    </p>
     <div class="thread">
       <div class="thread-body" aria-live="polite">
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <p v-if="busy" class="busy" role="status">正在处理，请稍候…</p>
 
-        <p v-if="confirmed" class="conditions">
+        <p v-if="confirmed && mode !== 'SQL'" class="conditions">
           <span class="pill info">看板条件</span>
           已确认：{{ names[confirmed.metric ?? ''] ?? '指标未指定' }} ·
           {{ when(confirmed.rangeStart) }} 至 {{ when(confirmed.rangeEnd) }}（北京时间，结束时刻不含）
@@ -135,6 +149,17 @@ onMounted(async () => {
               <p class="message">{{ turn.message }}</p>
               <p v-if="turn.pendingFields?.length" class="pending">待补条件：{{ turn.pendingFields.join('、') }}</p>
 
+              <div v-if="turn.sqlResult" class="answer">
+                <p>目录版本 {{ turn.schemaVersion }} · 统计截至 {{ time(turn.sqlAsOf) }} · 执行于 {{ time(turn.sqlResult.executedAt) }}</p>
+                <p v-if="turn.calculation">{{ turn.calculation }}</p>
+                <p v-if="turn.sqlResult.truncated" class="pending">结果已截断，请缩小范围；当前显示 {{ turn.sqlResult.rows.length }} 行。</p>
+                <div class="sql-table"><table aria-label="SQL查询结果" class="detail-table">
+                  <thead><tr><th v-for="(column, index) in turn.sqlResult.columns" :key="index" :title="column.type">{{ column.name }}{{ column.unit ? '（' + column.unit + '）' : '' }}</th></tr></thead>
+                  <tbody><tr v-for="(row, index) in turn.sqlResult.rows" :key="index"><td v-for="(value, cell) in row" :key="cell">{{ value === null ? '—' : String(value) }}</td></tr></tbody>
+                </table></div>
+                <p v-if="!turn.sqlResult.rows.length">所选条件没有匹配记录。</p><p class="muted">— 表示空值，不代表 0。</p>
+                <details v-if="turn.sql"><summary>查询依据</summary><pre>{{ turn.sql }}</pre></details>
+              </div>
               <div v-if="turn.dashboard" class="answer">
                 <div class="answer-head">
                   <span class="muted">{{ metricName(turn) }}</span>
@@ -194,13 +219,15 @@ onMounted(async () => {
         <label class="sr-only" for="agent-question">经营问题</label>
         <textarea id="agent-question" v-model="question" maxlength="1000" rows="2" :disabled="busy"
           placeholder="问一个经营问题，例如：本周家居实付多少" aria-label="经营问题"></textarea>
-        <button type="submit" class="primary" :disabled="busy || !question.trim() || !conversation">发送问题</button>
+        <button type="submit" class="primary" :disabled="busy || !question.trim() || !conversation || (mode === 'SQL' && !sql.ready)">发送问题</button>
       </form>
     </div>
   </section>
 </template>
 
 <style scoped>
+.sql-table { max-height: 340px; overflow: auto; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; overflow: auto; }
 .agent { display: flex; flex-direction: column; gap: 14px; max-width: 1080px; margin: 0 auto; height: calc(100vh - 116px); }
 .page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .page-head h2 { margin: 0; font-size: 22px; }

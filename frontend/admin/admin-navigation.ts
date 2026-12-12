@@ -1,6 +1,6 @@
 import type { AnalyticsFilters } from '../shared/analytics-client';
 
-export type AdminModule = 'fulfillment' | 'analytics' | 'knowledge';
+export type AdminModule = 'fulfillment' | 'analytics' | 'knowledge' | 'business';
 export type AdminLocation = { module: AdminModule; filters: AnalyticsFilters; message: string };
 const filterKeys = ['period', 'startDate', 'endDate', 'skuId', 'categoryId', 'compare'] as const;
 
@@ -41,7 +41,7 @@ function readFilters(params: URLSearchParams): AnalyticsFilters | null {
 export function parseAdminLocation(hash: string, role: string): AdminLocation {
   if (!hash || hash === '#') return { module: 'fulfillment', filters: {}, message: '' };
   const [path, query = ''] = hash.slice(1).split('?');
-  if (path !== '/fulfillment' && path !== '/analytics' && path !== '/knowledge') {
+  if (path !== '/fulfillment' && path !== '/analytics' && path !== '/knowledge' && path !== '/business') {
     return { module: 'fulfillment', filters: {}, message: '未知后台模块，已返回订单履约。' };
   }
   const module = path.slice(1) as AdminModule;
