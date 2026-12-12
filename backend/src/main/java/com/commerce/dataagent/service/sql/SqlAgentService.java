@@ -1,0 +1,203 @@
+package com.commerce.dataagent.service.sql;
+
+import com.commerce.dataagent.domain.dto.agent.*;
+import com.commerce.dataagent.domain.dto.sql.*;
+import com.commerce.dataagent.domain.entity.AgentTurn;
+import com.commerce.dataagent.domain.entity.KnowledgeEntry;
+import com.commerce.dataagent.domain.rule.sql.SqlPolicy;
+import com.commerce.dataagent.domain.vo.agent.AgentEvidenceVO;
+import com.commerce.dataagent.integration.chat.SqlIntentModel;
+import com.commerce.dataagent.integration.query.ReadOnlyQueryClient;
+import com.commerce.dataagent.mapper.AgentConversationMapper;
+import com.commerce.dataagent.mapper.AnalyticsMapper;
+import com.commerce.dataagent.security.AnalyticsPermissions;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.*;
+import org.springframework.stereotype.Service;
+import tools.jackson.databind.json.JsonMapper;
+
+/** 现有Graph中的SQL分支，身份由会话入口和执行前双重检查。 */
+@Service
+public class SqlAgentService {
+    private final SqlCatalogService catalogs;
+    private final SqlIndexService indexes;
+    private final SqlIntentModel model;
+    private final SqlPolicy policy;
+    private final ReadOnlyQueryClient client;
+    private final AgentConversationMapper conversations;
+    private final AnalyticsMapper analytics;
+    private final Clock clock;
+    private final com.commerce.dataagent.domain.rule.sql.PublishedMetricPolicy metrics;
+    private final com.commerce.dataagent.mapper.SqlCatalogMapper catalogMapper;
+    private final com.commerce.dataagent.mapper.KnowledgeMapper knowledge;
+    private final JsonMapper json=JsonMapper.builder().build();
+
+    public SqlAgentService(SqlCatalogService catalogs,SqlIndexService indexes,SqlIntentModel model,SqlPolicy policy,
+            ReadOnlyQueryClient client,AgentConversationMapper conversations,AnalyticsMapper analytics,Clock clock,
+            com.commerce.dataagent.domain.rule.sql.PublishedMetricPolicy metrics,com.commerce.dataagent.mapper.SqlCatalogMapper catalogMapper,com.commerce.dataagent.mapper.KnowledgeMapper knowledge) {
+        this.catalogs=catalogs;this.indexes=indexes;this.model=model;this.policy=policy;
+        this.client=client;this.conversations=conversations;this.analytics=analytics;this.clock=clock;this.metrics=metrics;this.catalogMapper=catalogMapper;this.knowledge=knowledge;
+    }
+    public boolean enabled() { return client.available(); }
+    public Map<String,Object> status() {
+        AnalyticsPermissions.requireOperatorOrAdmin();
+        if (!enabled()) { return Map.of("enabled",false,"ready",false); }
+        try { return Map.of("enabled",true,"ready",indexes.ready(catalogs.snapshot(analytics.activeVersion()))); }
+        catch (RuntimeException notReady) { return Map.of("enabled",true,"ready",false); }
+    }
+    public void prepareActive() { indexes.prepare(analytics.activeVersion()); }
+    public void prepareRelease(String candidate,String current) {
+        if (enabled()) { catalogMapper.bind(candidate,current);indexes.prepare(candidate); }
+    }
+
+    public void recall(AgentRunState run) {
+        if (run.getSqlAsOf()==null) { run.setSqlAsOf(run.getStartedAt()); }
+        try {
+            if (!enabled()) { throw new IllegalStateException("SQL模式未启用。"); }
+            SqlCatalogSnapshot full=catalogs.snapshot(run.getReleaseVersion()); run.setSchemaVersion(full.version());
+            catalogs.verifyPhysical(full);
+            if (run.getQuestion().contains("转化率") || run.getQuestion().contains("利润")) {
+                run.setRoute(RouteDecision.MISSING_DATA);run.setMessage("缺少访问/会话数据或成本数据，无法计算该指标。");return;
+            }
+            List<KnowledgeEntry> found=indexes.recall(full,run.getQuestion());
+            Set<String> selected=seedTables(run.getQuestion());
+            if (selected.isEmpty()) {
+                for (AgentTurn previous:conversations.recentTurns(run.getConversationId())) {
+                    AgentRunState state=json.readValue(previous.getSnapshotJson(),AgentRunState.class);
+                    if (state.getSqlCatalog()!=null) { selected.addAll(state.getSqlCatalog().tables().keySet()); break; }
+                }
+            }
+            for (KnowledgeEntry entry:found) {
+                if (full.tables().containsKey(entry.getTargetId()) && selected.size()<8) { selected.add(entry.getTargetId()); }
+                AgentEvidenceVO e=new AgentEvidenceVO();e.setEntryId(entry.getEntryId());e.setKnowledgeType(entry.getKnowledgeType());
+                e.setTitle(entry.getTitle());e.setBody(entry.getBody());e.setTargetId(entry.getTargetId());e.setVersion(run.getReleaseVersion());e.setSource("SQL_SCHEMA_MILVUS");run.getEvidence().add(e);
+            }
+            if (selected.isEmpty()) { run.setRoute(RouteDecision.CLARIFY);run.setMessage("请说明要查询的业务对象和统计范围。");return; }
+            Set<String> connected=new LinkedHashSet<>(selected);
+            for (String source:selected) { for (String target:selected) { connected.addAll(path(source,target,full.relations())); } }
+            Map<String,Set<String>> tables=new LinkedHashMap<>();Map<String,Map<String,String>> types=new LinkedHashMap<>();int columns=0;
+            for (String table:connected) {
+                if (full.tables().containsKey(table)) { tables.put(table,full.tables().get(table)); types.put(table,full.types().get(table));columns+=full.tables().get(table).size(); }
+            }
+            if (tables.size()>12 || columns>150) { run.setRoute(RouteDecision.CLARIFY);run.setMessage("查询涉及的业务过多，请缩小范围。");return; }
+            List<SqlRelation> relations=new ArrayList<>();
+            for (SqlRelation relation:full.relations()) {
+                if (tables.containsKey(relation.sourceTable()) && tables.containsKey(relation.targetTable())) { relations.add(relation); }
+            }
+            run.setSqlCatalog(new SqlCatalogSnapshot(full.version(),full.ruleVersion(),full.schema(),tables,relations,types));
+        } catch (RuntimeException unavailable) { failure(run,"SCHEMA_UNAVAILABLE","SQL目录或索引暂不可用，请准备索引或稍后重试。"); }
+    }
+
+    public void parse(AgentRunState run) {
+        if (run.getRoute()!=null || run.getFailureCode()!=null) { return; }
+        try {
+            int remaining=45-(int)Duration.between(run.getStartedAt(),clock.instant()).toSeconds();
+            if (remaining<=5) { throw new IllegalStateException("本轮预算已耗尽。"); }
+            Map<String,Object> context=new LinkedHashMap<>();context.put("dashboard",run.getConfirmed());
+            List<Map<String,Object>> previous=new ArrayList<>();
+            for (AgentTurn turn:conversations.recentTurns(run.getConversationId())) {
+                AgentRunState state=json.readValue(turn.getSnapshotJson(),AgentRunState.class);
+                Map<String,Object> item=new LinkedHashMap<>();item.put("question",turn.getQuestion());item.put("status",turn.getStatus());
+                if (state.getSqlCandidate()!=null) { item.put("context",state.getSqlCandidate().getContext());item.put("calculation",state.getSqlCandidate().getCalculation()); }
+                previous.add(item);
+            }
+            Collections.reverse(previous);context.put("history",previous);context.put("coverage",catalogs.coverage());
+            context.put("publishedRules",analytics.rules(run.getReleaseVersion()));
+            List<KnowledgeEntry> definitions=new ArrayList<>();
+            for (KnowledgeEntry entry:knowledge.releaseEntries(run.getReleaseVersion())) {
+                if (definitions.size()>=30) { break; }
+                if ("METRIC_DEFINITION".equals(entry.getKnowledgeType()) || "FIELD_DEFINITION".equals(entry.getKnowledgeType())
+                        || ("BUSINESS_ALIAS".equals(entry.getKnowledgeType()) && run.getQuestion().contains(entry.getTitle()))) { definitions.add(entry); }
+            }
+            context.put("releasedKnowledge",definitions);
+            List<String> knowledge=new ArrayList<>();
+            for (AgentEvidenceVO evidence:run.getEvidence()) { knowledge.add(evidence.getBody()); }
+            run.setSqlCandidate(model.generate(new SqlModelInput(run.getQuestion(),run.getSqlAsOf(),context,run.getSqlCatalog(),knowledge,Math.min(30,remaining-5))));
+        } catch (RuntimeException unavailable) { failure(run,"MODEL_UNAVAILABLE","SQL候选生成暂不可用，请重试。"); }
+    }
+
+    public void validate(AgentRunState run) {
+        if (run.getFailureCode()!=null) { run.setRoute(RouteDecision.RETRYABLE_FAILURE);return; }
+        if (run.getRoute()!=null) { return; }
+        SqlCandidate candidate=run.getSqlCandidate();
+        if (candidate==null || !Set.of("QUERY","CLARIFY","EXPLAIN","MISSING_DATA").contains(String.valueOf(candidate.getRoute()))) {
+            failure(run,"MODEL_FORMAT","SQL候选格式无效，请重试。");return;
+        }
+        if (!"QUERY".equals(candidate.getRoute())) {
+            run.setRoute(RouteDecision.valueOf(candidate.getRoute()));
+            run.setMessage(candidate.getMessage()==null ? "请补充查询对象、日期或计算口径。" : candidate.getMessage().substring(0,Math.min(1000,candidate.getMessage().length())));return;
+        }
+        try {
+            if (candidate.getCalculation()!=null && candidate.getCalculation().length()>2000) { throw new IllegalArgumentException("计算口径过长。"); }
+            if (candidate.getContext()!=null && candidate.getContext().length()>2000) { throw new IllegalArgumentException("会话条件过长。"); }
+            run.setValidatedSql(policy.validate(candidate.getSql(),run.getSqlCatalog(),candidate.getParameters()));
+            if ((run.getQuestion().contains("销售额") && !run.getQuestion().matches(".*(实付|退款|净收款).*"))
+                    || (run.getQuestion().contains("退款率") && !run.getQuestion().matches(".*(金额|订单|队列|分母).*"))) { throw new IllegalArgumentException("请明确统计口径或分母。"); }
+            // 发布指标先证明AST契约，模型声明本身不能作为授权。
+            validateMetrics(run);
+            run.setRoute(RouteDecision.QUERY);
+        } catch (IllegalArgumentException rejected) {
+            run.setValidatedSql(null);run.setRoute(RouteDecision.CLARIFY);run.setFailureCode("SQL_REJECTED");
+            run.setMessage("查询未通过SQL或口径校验，请缩小范围或明确统计口径。");
+        }
+    }
+
+    private void validateMetrics(AgentRunState run) {
+        SqlCandidate candidate=run.getSqlCandidate();
+        if (candidate.getMetricChecks()==null) { throw new IllegalArgumentException("指标声明缺失。"); }
+        if (!candidate.getMetricChecks().isEmpty()) {
+            for (SqlMetricCheck check:candidate.getMetricChecks()) {
+                if (check.getEnd()==null || check.getEnd().isAfter(run.getSqlAsOf())) { throw new IllegalArgumentException("指标区间不能超出本轮统计截止时点。"); }
+            }
+            metrics.validate(candidate,analytics.rules(run.getReleaseVersion()));return;
+        }
+        for (String term:List.of("实付","付款金额","退款金额","支付订单数","销量")) {
+            if (run.getQuestion().contains(term)) { throw new IllegalArgumentException("已发布指标必须声明并校验计算条件。"); }
+        }
+    }
+
+    public void execute(AgentRunState run) {
+        try {
+            if (!AnalyticsPermissions.requireOperator().equals(run.getOwnerName())) { throw new org.springframework.security.access.AccessDeniedException("会话身份已变化。"); }
+            if (Duration.between(run.getStartedAt(),clock.instant()).toSeconds()>=40) { throw new IllegalStateException("本轮预算已耗尽。"); }
+            catalogs.verifyPhysical(run.getSqlCatalog());
+            run.setSqlResult(client.execute(run.getValidatedSql()));
+        } catch (org.springframework.security.access.AccessDeniedException denied) { throw denied; }
+        catch (RuntimeException unavailable) { failure(run,"QUERY_UNAVAILABLE","SQL查询失败或超时，请显式重试。"); }
+    }
+
+    public void compose(AgentRunState run) {
+        if (run.getRoute()==RouteDecision.QUERY && run.getSqlResult()!=null) {
+            run.setMessage("查询成功，返回"+run.getSqlResult().rows().size()+"行"+(run.getSqlResult().truncated() ? "；结果已截断，请缩小范围。" : "。"));
+        }
+        if (run.getRoute()==RouteDecision.EXPLAIN) {
+            run.setMessage("口径采用已发布规则 "+run.getReleaseVersion()+"，目录 "+run.getSchemaVersion()+"；时间按北京时间半开区间解释。"+analytics.rules(run.getReleaseVersion()));
+        }
+    }
+    private void failure(AgentRunState run,String code,String message) { run.setFailureCode(code);run.setRoute(RouteDecision.RETRYABLE_FAILURE);run.setMessage(message); }
+    private Set<String> seedTables(String question) {
+        Set<String> result=new LinkedHashSet<>();
+        if (question.matches(".*(库存|预占|可售|补货|盘点).*")) { result.addAll(List.of("q_skus","q_inventory_movements")); }
+        if (question.matches(".*(商品|规格|SKU).*")) { result.addAll(List.of("q_products","q_skus","q_order_items")); }
+        if (question.matches(".*(品类|分类).*")) { result.addAll(List.of("q_categories","q_order_items")); }
+        if (question.matches(".*(客户|新客|老客|复购).*")) { result.addAll(List.of("q_customers","q_orders","q_order_events")); }
+        if (question.matches(".*(退款|售后).*")) { result.addAll(List.of("q_order_refunds","q_refund_attempts","q_order_events","q_orders","q_order_items")); }
+        if (question.matches(".*(支付|实付|销量|付款|成交).*")) { result.addAll(List.of("q_order_events","q_orders","q_order_items")); }
+        if (question.matches(".*(支付|付款).*失败.*") || question.contains("支付尝试")) { result.add("q_payment_attempts"); }
+        if (question.matches(".*(发货|收货|履约).*")) { result.addAll(List.of("q_order_shipments","q_orders","q_order_status_history")); }
+        if (question.contains("订单")) { result.add("q_orders"); }
+        return result;
+    }
+    private List<String> path(String from,String to,List<SqlRelation> relations) {
+        Deque<List<String>> queue=new ArrayDeque<>();queue.add(List.of(from));Set<String> visited=new HashSet<>();visited.add(from);
+        while (!queue.isEmpty()) {
+            List<String> path=queue.removeFirst();String last=path.getLast();if (last.equals(to)) { return path; }
+            for (SqlRelation relation:relations) {
+                String next=last.equals(relation.sourceTable()) ? relation.targetTable() : last.equals(relation.targetTable()) ? relation.sourceTable() : null;
+                if (next!=null && visited.add(next)) { List<String> copy=new ArrayList<>(path);copy.add(next);queue.addLast(copy); }
+            }
+        }
+        return List.of();
+    }
+}

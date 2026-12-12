@@ -7,6 +7,11 @@ import lombok.Setter;
 @Getter
 @Setter
 public class AgentTurnVO {
+    private String schemaVersion;
+    private java.time.Instant sqlAsOf;
+    private String sql;
+    private String calculation;
+    private com.commerce.dataagent.domain.dto.sql.SqlResult sqlResult;
     private Long id;
     private String runId;
     private Long retryOf;

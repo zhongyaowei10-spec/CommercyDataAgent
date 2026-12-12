@@ -7,6 +7,13 @@ import lombok.Setter;
 @Getter
 @Setter
 public class AgentRunState {
+    private boolean sqlMode;
+    private java.time.Instant sqlAsOf;
+    private String schemaVersion;
+    private com.commerce.dataagent.domain.dto.sql.SqlCatalogSnapshot sqlCatalog;
+    private com.commerce.dataagent.domain.dto.sql.SqlCandidate sqlCandidate;
+    private com.commerce.dataagent.domain.dto.sql.ValidatedSql validatedSql;
+    private com.commerce.dataagent.domain.dto.sql.SqlResult sqlResult;
     private long conversationId;
     private String runId;
     private long ownerId;

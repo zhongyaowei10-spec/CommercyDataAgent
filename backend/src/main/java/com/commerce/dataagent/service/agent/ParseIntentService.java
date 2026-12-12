@@ -11,8 +11,14 @@ import org.slf4j.LoggerFactory;
 public class ParseIntentService {
     private static final Logger LOG = LoggerFactory.getLogger(ParseIntentService.class);
     private final AgentIntentModel model;
-    public ParseIntentService(AgentIntentModel model) { this.model = model; }
+    private final com.commerce.dataagent.service.sql.SqlAgentService sql;
+    public ParseIntentService(AgentIntentModel model) { this(model,null); }
+    @org.springframework.beans.factory.annotation.Autowired
+    public ParseIntentService(AgentIntentModel model, com.commerce.dataagent.service.sql.SqlAgentService sql) {
+        this.model = model; this.sql=sql;
+    }
     public void apply(AgentRunState run) {
+        if (run.getSqlMode()) { sql.parse(run); return; }
         // 已完成校验的失败查询重试沿用原候选和绝对区间，解析失败则重新调用模型。
         if (run.getRetryOf() != null && run.getResolved() != null && run.getCandidate() != null) {
             return;

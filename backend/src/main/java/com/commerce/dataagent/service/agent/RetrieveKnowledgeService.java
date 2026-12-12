@@ -7,8 +7,14 @@ import org.springframework.stereotype.Service;
 @Service
 public class RetrieveKnowledgeService {
     private final AgentKnowledgeService knowledge;
-    public RetrieveKnowledgeService(AgentKnowledgeService knowledge) { this.knowledge = knowledge; }
+    private final com.commerce.dataagent.service.sql.SqlAgentService sql;
+    public RetrieveKnowledgeService(AgentKnowledgeService knowledge) { this(knowledge,null); }
+    @org.springframework.beans.factory.annotation.Autowired
+    public RetrieveKnowledgeService(AgentKnowledgeService knowledge, com.commerce.dataagent.service.sql.SqlAgentService sql) {
+        this.knowledge = knowledge; this.sql=sql;
+    }
     public void apply(AgentRunState run) {
+        if (run.getSqlMode()) { sql.recall(run); return; }
         try {
             knowledge.recall(run);
         } catch (RuntimeException failure) {

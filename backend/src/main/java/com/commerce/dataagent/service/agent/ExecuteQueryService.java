@@ -14,10 +14,14 @@ import org.springframework.stereotype.Service;
 public class ExecuteQueryService {
     private final AnalyticsService analytics;
     private final AnalyticsMapper mapper;
-    public ExecuteQueryService(AnalyticsService analytics, AnalyticsMapper mapper) {
-        this.analytics = analytics; this.mapper = mapper;
+    private final com.commerce.dataagent.service.sql.SqlAgentService sql;
+    public ExecuteQueryService(AnalyticsService analytics, AnalyticsMapper mapper) { this(analytics, mapper,null); }
+    @org.springframework.beans.factory.annotation.Autowired
+    public ExecuteQueryService(AnalyticsService analytics, AnalyticsMapper mapper, com.commerce.dataagent.service.sql.SqlAgentService sql) {
+        this.analytics = analytics; this.mapper = mapper; this.sql=sql;
     }
     public void apply(AgentRunState run) {
+        if (run.getSqlMode()) { sql.execute(run); return; }
         try {
             if (run.getTrial()) {
                 run.setDashboard(analytics.previewRules(AgentRoutingRules.query(run.getResolved()),

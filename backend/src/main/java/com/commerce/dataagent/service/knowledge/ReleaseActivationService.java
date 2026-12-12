@@ -49,10 +49,18 @@ public class ReleaseActivationService {
     private final KnowledgeVectorIndex index;
     private final TransactionTemplate transaction;
     private final Clock clock;
+    private final com.commerce.dataagent.service.sql.SqlAgentService sql;
 
     public ReleaseActivationService(KnowledgeMapper knowledge, AnalyticsMapper analytics,
                                     AnalyticsService analyticsService, AgentConversationService conversations,
                                     KnowledgeVectorIndex index, PlatformTransactionManager transactions, Clock clock) {
+        this(knowledge,analytics,analyticsService,conversations,index,transactions,clock,null);
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public ReleaseActivationService(KnowledgeMapper knowledge,AnalyticsMapper analytics,AnalyticsService analyticsService,
+            AgentConversationService conversations,KnowledgeVectorIndex index,PlatformTransactionManager transactions,Clock clock,
+            com.commerce.dataagent.service.sql.SqlAgentService sql) {
+        this.sql=sql;
         this.knowledge = knowledge;
         this.analytics = analytics;
         this.analyticsService = analyticsService;
@@ -86,6 +94,7 @@ public class ReleaseActivationService {
         Map<String, String> reconciliation;
         try {
             visible = verifyVisible(build, questions.isEmpty() ? List.of(entries.getFirst()) : questions);
+            if (sql!=null) { sql.prepareRelease(version,current); }
             verifyQuestions(version, questions);
             reconciliation = reconcile(version, current);
         } catch (AccessDeniedException denied) {
@@ -124,6 +133,10 @@ public class ReleaseActivationService {
             if ("RETRYABLE_FAILURE".equals(turn.getStatus())) {
                 throw new AnalyticsFailure(HttpStatus.CONFLICT, "代表性问法「" + entry.getTitle()
                         + "」试问失败，发布已终止，当前生效版本继续服务。");
+            }
+            if (sql!=null && sql.enabled()) {
+                AgentTurnVO sqlTurn=conversations.trialSql(version,request);
+                if (!java.util.Set.of("QUERY","EXPLAIN").contains(sqlTurn.getStatus())) { throw new AnalyticsFailure(HttpStatus.CONFLICT,"SQL代表性问法未通过，当前版本继续服务。"); }
             }
             String expected = entry.getExpectedIntent();
             if (expected != null && !expected.isBlank() && !expected.equals(turn.getStatus())) {

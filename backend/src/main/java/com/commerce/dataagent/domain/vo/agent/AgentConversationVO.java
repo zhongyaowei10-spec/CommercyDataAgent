@@ -7,6 +7,7 @@ import lombok.Setter;
 @Getter
 @Setter
 public class AgentConversationVO {
+    private String mode = "METRIC";
     private Long id;
     private java.time.Instant createdAt;
     private AgentConditionsVO confirmed;

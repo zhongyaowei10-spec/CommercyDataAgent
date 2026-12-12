@@ -25,11 +25,17 @@ public class AgentConversationService {
     private final AgentPersistenceService persistence;
     private final UnaryOperator<AgentRunState> graph;
     private final Clock clock;
+    private final com.commerce.dataagent.service.sql.SqlAgentService sql;
     private final JsonMapper json = JsonMapper.builder().build();
 
     public AgentConversationService(AgentConversationMapper mapper, AgentPersistenceService persistence,
                                      UnaryOperator<AgentRunState> graph, Clock clock) {
-        this.mapper = mapper; this.persistence = persistence; this.graph = graph; this.clock = clock;
+        this(mapper,persistence,graph,clock,null);
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public AgentConversationService(AgentConversationMapper mapper,AgentPersistenceService persistence,
+            UnaryOperator<AgentRunState> graph,Clock clock,com.commerce.dataagent.service.sql.SqlAgentService sql) {
+        this.mapper=mapper;this.persistence=persistence;this.graph=graph;this.clock=clock;this.sql=sql;
     }
 
     /** 看板实际条件仅在创建时复制；普通创建从空条件开始。 */
@@ -44,6 +50,10 @@ public class AgentConversationService {
             }
         }
         AgentConversation conversation = new AgentConversation();
+        String mode=request==null ? "METRIC" : request.getMode();
+        if (!java.util.Set.of("METRIC","SQL").contains(String.valueOf(mode))) { throw AnalyticsFailure.invalid("问数模式无效。"); }
+        if ("SQL".equals(mode) && (sql==null || !sql.enabled())) { throw AnalyticsFailure.invalid("SQL问数尚未启用。"); }
+        conversation.setMode(mode);
         conversation.setOwnerId(owner);
         conversation.setInitialJson(json.writeValueAsString(AgentRoutingRules.copy(initial)));
         conversation.setConfirmedJson(conversation.getInitialJson());
@@ -98,6 +108,14 @@ public class AgentConversationService {
         return run(conversation.getId(), owner(), request.getQuestion().strip(), null, version, true);
     }
 
+    public AgentTurnVO trialSql(String version,AgentTurnRequest request) {
+        com.commerce.dataagent.security.KnowledgePermissions.requireAdmin();
+        validateQuestion(request==null ? null : request.getQuestion());
+        AgentStartRequest start=new AgentStartRequest();start.setMode("SQL");
+        AgentConversationVO conversation=start(start);
+        return run(conversation.getId(),owner(),request.getQuestion().strip(),null,version,true);
+    }
+
     private AgentTurnVO run(long id, long owner, String question, AgentRunState previous, String version, boolean trial) {
         String token = UUID.randomUUID().toString();
         AgentConversation conversation = persistence.claim(id, owner, token);
@@ -110,6 +128,7 @@ public class AgentConversationService {
                 }
             }
             AgentRunState state = new AgentRunState();
+            state.setSqlMode("SQL".equals(conversation.getMode()));
             state.setConversationId(id); state.setRunId(token); state.setOwnerId(owner);
             state.setOwnerName(AnalyticsPermissions.requireOperator()); state.setQuestion(question);
             state.setStartedAt(clock.instant()); state.setTrial(trial); state.setReleaseVersion(version);
@@ -121,6 +140,7 @@ public class AgentConversationService {
             }
             if (previous != null) {
                 state.setRetryOf(previous.getTurnId());
+                state.setSqlAsOf(previous.getSqlAsOf());
                 state.setConfirmed(previous.getConfirmed()); state.setDraft(previous.getDraft());
                 state.setCandidate(previous.getCandidate()); state.setResolved(previous.getResolved());
                 state.setPendingFields(previous.getPendingFields());
@@ -157,7 +177,7 @@ public class AgentConversationService {
 
     private AgentConversationVO view(AgentConversation conversation, boolean includeTurns) {
         AgentConversationVO view = new AgentConversationVO();
-        view.setId(conversation.getId()); view.setCreatedAt(conversation.getCreatedAt());
+        view.setMode(conversation.getMode()); view.setId(conversation.getId()); view.setCreatedAt(conversation.getCreatedAt());
         view.setConfirmed(json.readValue(conversation.getConfirmedJson(), AgentConditionsVO.class));
         if (includeTurns) {
             List<AgentTurn> turns = new ArrayList<>(mapper.turns(conversation.getId()));
@@ -175,6 +195,9 @@ public class AgentConversationService {
         view.setId(turn.getId()); view.setRunId(turn.getRunId()); view.setRetryOf(turn.getRetryOf());
         view.setQuestion(turn.getQuestion()); view.setReleaseVersion(turn.getReleaseVersion());
         view.setStatus(turn.getStatus()); view.setDurationMs(turn.getDurationMs()); view.setCreatedAt(turn.getCreatedAt());
+        view.setSqlResult(snapshot.getSqlResult()); view.setSchemaVersion(snapshot.getSchemaVersion()); view.setSqlAsOf(snapshot.getSqlAsOf());
+        view.setSql(snapshot.getValidatedSql()==null ? null : snapshot.getValidatedSql().sql());
+        view.setCalculation(snapshot.getSqlCandidate()==null ? null : snapshot.getSqlCandidate().getCalculation());
         view.setMessage(snapshot.getMessage()); view.setDashboard(snapshot.getDashboard());
         view.setConditions(json.convertValue(snapshot.getResolved(), AgentConditionsVO.class));
         view.setPendingFields(snapshot.getPendingFields()); view.setEvidence(snapshot.getEvidence()); view.setPath(snapshot.getPath());

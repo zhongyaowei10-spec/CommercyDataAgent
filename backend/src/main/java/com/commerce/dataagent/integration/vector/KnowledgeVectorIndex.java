@@ -29,6 +29,7 @@ import org.springframework.stereotype.Component;
 
 /** 封装 Milvus 知识索引写入、版本过滤与候选检索。 */
 @Component
+@org.springframework.context.annotation.Primary
 public class KnowledgeVectorIndex {
     private final MilvusServiceClient client;
     private final KnowledgeEmbeddingModel embedding;

@@ -11,6 +11,7 @@ import lombok.Setter;
 @Getter
 @Setter
 public class AgentConversation {
+    private String mode = "METRIC";
     private Long id;
     private long ownerId;
     private String initialJson;

@@ -7,5 +7,6 @@ import lombok.Setter;
 @Getter
 @Setter
 public class AgentStartRequest {
+    private String mode = "METRIC";
     private AgentConditions initialConditions;
 }

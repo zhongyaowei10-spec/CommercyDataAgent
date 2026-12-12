@@ -18,10 +18,14 @@ public class ValidateRouteService {
     private final AgentRoutingRules rules;
     private final AnalyticsMapper mapper;
     private final AgentFilterMapper filters;
-    public ValidateRouteService(AgentRoutingRules rules, AnalyticsMapper mapper, AgentFilterMapper filters) {
-        this.rules = rules; this.mapper = mapper; this.filters = filters;
+    private final com.commerce.dataagent.service.sql.SqlAgentService sql;
+    public ValidateRouteService(AgentRoutingRules rules, AnalyticsMapper mapper, AgentFilterMapper filters) { this(rules, mapper, filters,null); }
+    @org.springframework.beans.factory.annotation.Autowired
+    public ValidateRouteService(AgentRoutingRules rules, AnalyticsMapper mapper, AgentFilterMapper filters, com.commerce.dataagent.service.sql.SqlAgentService sql) {
+        this.rules = rules; this.mapper = mapper; this.filters = filters; this.sql=sql;
     }
     public void apply(AgentRunState run) {
+        if (run.getSqlMode()) { sql.validate(run); return; }
         try {
             if (!resolveFilters(run.getCandidate())) {
                 run.setRoute(RouteDecision.CLARIFY);

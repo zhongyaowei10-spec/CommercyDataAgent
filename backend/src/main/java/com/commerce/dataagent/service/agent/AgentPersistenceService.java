@@ -17,7 +17,10 @@ import tools.jackson.databind.json.JsonMapper;
 public class AgentPersistenceService {
     private final AgentConversationMapper mapper;
     private final JsonMapper json = JsonMapper.builder().build();
-    public AgentPersistenceService(AgentConversationMapper mapper) { this.mapper = mapper; }
+    private final com.commerce.dataagent.service.sql.SqlAuditService audit;
+    public AgentPersistenceService(AgentConversationMapper mapper) { this(mapper,null); }
+    @org.springframework.beans.factory.annotation.Autowired
+    public AgentPersistenceService(AgentConversationMapper mapper,com.commerce.dataagent.service.sql.SqlAuditService audit) { this.mapper=mapper;this.audit=audit; }
 
     @Transactional
     public AgentConversation claim(long id, long owner, String token) {
@@ -49,14 +52,15 @@ public class AgentPersistenceService {
         turn.setSnapshotJson(json.writeValueAsString(run));
         mapper.insertTurn(turn);
         run.setTurnId(turn.getId());
+        if (run.getSqlMode()) { audit.save(run); }
         String confirmed = conversation.getConfirmedJson();
         String draft = conversation.getDraftJson();
         String pending = conversation.getPendingJson();
-        if (!run.getTrial() && run.getRoute() == RouteDecision.QUERY) {
+        if (!run.getSqlMode() && !run.getTrial() && run.getRoute() == RouteDecision.QUERY) {
             confirmed = json.writeValueAsString(run.getResolved());
             draft = null;
             pending = "[]";
-        } else if (!run.getTrial() && run.getRoute() == RouteDecision.CLARIFY) {
+        } else if (!run.getSqlMode() && !run.getTrial() && run.getRoute() == RouteDecision.CLARIFY) {
             AgentConditions unresolved = run.getDraft() == null ? run.getConfirmed() : run.getDraft();
             draft = json.writeValueAsString(run.getResolved() == null ? unresolved : run.getResolved());
             pending = json.writeValueAsString(run.getPendingFields());

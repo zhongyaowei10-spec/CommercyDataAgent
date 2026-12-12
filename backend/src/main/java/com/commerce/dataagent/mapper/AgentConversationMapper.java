@@ -8,7 +8,7 @@ import org.apache.ibatis.annotations.*;
 @Mapper
 public interface AgentConversationMapper {
     String CONVERSATION = """
-            SELECT id,owner_id AS ownerId,initial_json AS initialJson,confirmed_json AS confirmedJson,
+            SELECT id,mode,owner_id AS ownerId,initial_json AS initialJson,confirmed_json AS confirmedJson,
                 draft_json AS draftJson,pending_json AS pendingJson,run_token AS runToken,created_at AS createdAt
             FROM agent_conversations
             """;
@@ -22,8 +22,8 @@ public interface AgentConversationMapper {
     Long ownerId(@Param("name") String name);
 
     @Insert("""
-            INSERT INTO agent_conversations(owner_id,initial_json,confirmed_json,pending_json)
-            VALUES(#{ownerId},#{initialJson},#{confirmedJson},'[]')
+            INSERT INTO agent_conversations(owner_id,initial_json,confirmed_json,pending_json,mode)
+            VALUES(#{ownerId},#{initialJson},#{confirmedJson},'[]',#{mode})
             """)
     @Options(useGeneratedKeys=true, keyProperty="id")
     void create(AgentConversation conversation);
@@ -62,6 +62,9 @@ public interface AgentConversationMapper {
 
     @Select(TURN + " WHERE conversation_id=#{id} ORDER BY id DESC LIMIT 100")
     List<AgentTurn> turns(@Param("id") long id);
+
+    @Select(TURN + " WHERE conversation_id=#{id} ORDER BY id DESC LIMIT 3")
+    List<AgentTurn> recentTurns(long id);
 
     @Select(TURN + " WHERE id=#{turnId} AND conversation_id=#{id}")
     AgentTurn turn(@Param("id") long id, @Param("turnId") long turnId);

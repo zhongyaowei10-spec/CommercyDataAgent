@@ -15,10 +15,14 @@ public class ComposeAnswerService {
     private final AnalyticsMapper analytics;
     private final KnowledgeMapper knowledge;
     private final AgentKnowledgeService evidence;
-    public ComposeAnswerService(AnalyticsMapper analytics, KnowledgeMapper knowledge, AgentKnowledgeService evidence) {
-        this.analytics = analytics; this.knowledge = knowledge; this.evidence = evidence;
+    private final com.commerce.dataagent.service.sql.SqlAgentService sql;
+    public ComposeAnswerService(AnalyticsMapper analytics, KnowledgeMapper knowledge, AgentKnowledgeService evidence) { this(analytics, knowledge, evidence,null); }
+    @org.springframework.beans.factory.annotation.Autowired
+    public ComposeAnswerService(AnalyticsMapper analytics, KnowledgeMapper knowledge, AgentKnowledgeService evidence, com.commerce.dataagent.service.sql.SqlAgentService sql) {
+        this.analytics = analytics; this.knowledge = knowledge; this.evidence = evidence; this.sql=sql;
     }
     public void apply(AgentRunState run) {
+        if (run.getSqlMode()) { sql.compose(run); return; }
         if (run.getRoute() == RouteDecision.QUERY) {
             BigDecimal value = run.getDashboard().getMetrics().get(run.getResolved().getMetric());
             run.setMessage(value == null ? "分母为零或依赖指标无法计算。" : "查询成功：" + value.toPlainString());
