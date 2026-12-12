@@ -20,6 +20,7 @@ public class ExecuteQueryService {
     public ExecuteQueryService(AnalyticsService analytics, AnalyticsMapper mapper, com.commerce.dataagent.service.sql.SqlAgentService sql) {
         this.analytics = analytics; this.mapper = mapper; this.sql=sql;
     }
+    /** 图节点 executeQuery：在 Graph 已选择查询分支后，按固定版本执行指标查询或受控 SQL，并将结果写入本轮状态。 */
     public void apply(AgentRunState run) {
         if (run.getSqlMode()) { sql.execute(run); return; }
         try {

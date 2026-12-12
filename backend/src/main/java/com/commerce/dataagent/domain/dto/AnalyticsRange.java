@@ -9,7 +9,9 @@ import lombok.Getter;
 @Getter
 @AllArgsConstructor
 public class AnalyticsRange {
+    /** UTC 半开区间起点，包含该时刻。 */
     private final Instant start;
+    /** UTC 半开区间终点，不包含该时刻。 */
     private final Instant end;
 
     /** 将整个区间向前平移七天，用于上周同一时段比较。 */

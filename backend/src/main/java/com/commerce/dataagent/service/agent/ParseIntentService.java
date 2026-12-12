@@ -17,6 +17,7 @@ public class ParseIntentService {
     public ParseIntentService(AgentIntentModel model, com.commerce.dataagent.service.sql.SqlAgentService sql) {
         this.model = model; this.sql=sql;
     }
+    /** 图节点 parseIntent：依据问题、上下文和证据生成候选；已完成条件校验的固定指标重试沿用原候选与区间。 */
     public void apply(AgentRunState run) {
         if (run.getSqlMode()) { sql.parse(run); return; }
         // 已完成校验的失败查询重试沿用原候选和绝对区间，解析失败则重新调用模型。

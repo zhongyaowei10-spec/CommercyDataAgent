@@ -39,18 +39,23 @@ public class SqlAgentService {
         this.catalogs=catalogs;this.indexes=indexes;this.model=model;this.policy=policy;
         this.client=client;this.conversations=conversations;this.analytics=analytics;this.clock=clock;this.metrics=metrics;this.catalogMapper=catalogMapper;this.knowledge=knowledge;
     }
+    /** 模式能力查询：判断独立只读执行器是否启用，不触发索引构建或 SQL 执行。 */
     public boolean enabled() { return client.available(); }
+    /** SQL 状态读取：返回启用状态、目录索引就绪情况及业务时刻，供界面决定可用入口。 */
     public Map<String,Object> status() {
         AnalyticsPermissions.requireOperatorOrAdmin();
         if (!enabled()) { return Map.of("enabled",false,"ready",false,"asOf",clock.instant().toString()); }
         try { return Map.of("enabled",true,"ready",indexes.ready(catalogs.snapshot(analytics.activeVersion())),"asOf",clock.instant().toString()); }
         catch (RuntimeException notReady) { return Map.of("enabled",true,"ready",false,"asOf",clock.instant().toString()); }
     }
+    /** 索引准备入口：显式准备当前生效规则绑定的 SQL 目录索引，普通提问不隐式构建。 */
     public void prepareActive() { indexes.prepare(analytics.activeVersion()); }
+    /** 发布准备：为候选绑定当前兼容目录并准备索引，验证通过前不切换正式生效指针。 */
     public void prepareRelease(String candidate,String current) {
         if (enabled()) { catalogMapper.bind(candidate,current);indexes.prepare(candidate); }
     }
 
+    /** SQL 检索节点：固定本轮目录和截止时刻，检查数据覆盖并召回有界表列上下文，供候选生成使用。 */
     public void recall(AgentRunState run) {
         if (run.getSqlAsOf()==null) { run.setSqlAsOf(run.getStartedAt()); }
         try {
@@ -100,6 +105,7 @@ public class SqlAgentService {
         } catch (RuntimeException unavailable) { failure(run,"SCHEMA_UNAVAILABLE","SQL目录或索引暂不可用，请准备索引或稍后重试。"); }
     }
 
+    /** SQL 解析节点：组合有界历史、已确认条件及同版知识调用模型，只把候选写入本轮状态。 */
     public void parse(AgentRunState run) {
         if (run.getRoute()!=null || run.getFailureCode()!=null) { return; }
         try {
@@ -128,6 +134,7 @@ public class SqlAgentService {
         } catch (RuntimeException unavailable) { failure(run,"MODEL_UNAVAILABLE","SQL候选生成暂不可用，请重试。"); }
     }
 
+    /** SQL 路由节点：校验模型路线、完整 SQL 和已发布指标口径，只有通过校验才允许进入查询分支。 */
     public void validate(AgentRunState run) {
         if (run.getFailureCode()!=null) { run.setRoute(RouteDecision.RETRYABLE_FAILURE);return; }
         if (run.getRoute()!=null) { return; }
@@ -154,6 +161,7 @@ public class SqlAgentService {
         }
     }
 
+    /** 口径校验：按当前固定规则识别指标及最长业务别名，并要求 SQL 候选提供可证明的逐列声明。 */
     private void validateMetrics(AgentRunState run) {
         SqlCandidate candidate=run.getSqlCandidate();
         if (candidate.getMetricChecks()==null) { throw new IllegalArgumentException("指标声明缺失。"); }
@@ -191,6 +199,7 @@ public class SqlAgentService {
         if (!declared.isEmpty()) { metrics.validate(candidate,analytics.rules(run.getReleaseVersion())); }
     }
 
+    /** SQL 执行节点：再次核对身份和目录，在剩余预算内调用独立只读执行器并保存本轮结果快照。 */
     public void execute(AgentRunState run) {
         try {
             if (!AnalyticsPermissions.requireOperator().equals(run.getOwnerName())) { throw new org.springframework.security.access.AccessDeniedException("会话身份已变化。"); }
@@ -202,6 +211,7 @@ public class SqlAgentService {
         catch (RuntimeException unavailable) { failure(run,"QUERY_UNAVAILABLE","SQL查询失败或超时，请显式重试。"); }
     }
 
+    /** 结果组装：保留 JDBC 真实列类型，补充受限单位说明；已证明的发布指标单位覆盖模型建议。 */
     private SqlResult withUnits(SqlResult result,SqlCandidate candidate) {
         Map<String,String> units=new LinkedHashMap<>();
         if (candidate.getColumns()!=null) {
@@ -229,6 +239,7 @@ public class SqlAgentService {
         return new SqlResult(List.copyOf(columns),result.rows(),result.truncated(),result.executedAt(),result.durationMs());
     }
 
+    /** SQL 答案节点：根据实际返回行数、截断状态或同版口径组织说明，不重新执行候选 SQL。 */
     public void compose(AgentRunState run) {
         if (run.getRoute()==RouteDecision.QUERY && run.getSqlResult()!=null) {
             run.setMessage("查询成功，返回"+run.getSqlResult().rows().size()+"行"+(run.getSqlResult().truncated() ? "；结果已截断，请缩小范围。" : "。"));
@@ -237,7 +248,9 @@ public class SqlAgentService {
             run.setMessage("口径采用已发布规则 "+run.getReleaseVersion()+"，目录 "+run.getSchemaVersion()+"；时间按北京时间半开区间解释。"+analytics.rules(run.getReleaseVersion()));
         }
     }
+    /** 失败路由写入：记录受控错误码及可重试路线，供统一的答案和保存节点处理。 */
     private void failure(AgentRunState run,String code,String message) { run.setFailureCode(code);run.setRoute(RouteDecision.RETRYABLE_FAILURE);run.setMessage(message); }
+    /** 目录范围提示：由问题中的业务对象选择初始视图集合，最终权限仍以已发布目录为准。 */
     private Set<String> seedTables(String question) {
         Set<String> result=new LinkedHashSet<>();
         if (question.matches(".*(库存|预占|可售|补货|盘点).*")) { result.addAll(List.of("q_skus","q_inventory_movements")); }
@@ -251,6 +264,7 @@ public class SqlAgentService {
         if (question.contains("订单")) { result.add("q_orders"); }
         return result;
     }
+    /** 目录关联补全：寻找视图之间的最短已声明关联路径，为 SQL 生成提供必要连接表。 */
     private List<String> path(String from,String to,List<SqlRelation> relations) {
         Deque<List<String>> queue=new ArrayDeque<>();queue.add(List.of(from));Set<String> visited=new HashSet<>();visited.add(from);
         while (!queue.isEmpty()) {

@@ -13,6 +13,7 @@ public class RetrieveKnowledgeService {
     public RetrieveKnowledgeService(AgentKnowledgeService knowledge, com.commerce.dataagent.service.sql.SqlAgentService sql) {
         this.knowledge = knowledge; this.sql=sql;
     }
+    /** 图节点 retrieveKnowledge：将同版知识或 SQL 目录召回到本轮状态，供后续解析与校验使用；失败交由路由判断。 */
     public void apply(AgentRunState run) {
         if (run.getSqlMode()) { sql.recall(run); return; }
         try {

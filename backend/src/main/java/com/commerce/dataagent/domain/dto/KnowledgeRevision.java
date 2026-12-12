@@ -7,5 +7,6 @@ import lombok.Setter;
 @Getter
 @Setter
 public class KnowledgeRevision {
+    /** 草稿修订号，更新或构建时用于检测并发修改。 */
     private long revision;
 }

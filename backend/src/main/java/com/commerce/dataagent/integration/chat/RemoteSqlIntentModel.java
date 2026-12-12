@@ -34,6 +34,7 @@ public class RemoteSqlIntentModel implements SqlIntentModel {
         """;
     public RemoteSqlIntentModel(@Value("${commerce.chat.endpoint:}") String endpoint,@Value("${commerce.chat.api-key:}") String key,
                                @Value("${commerce.chat.model:}") String model) { this.endpoint=endpoint;this.key=key;this.model=model; }
+    /** 远程 SQL 模型适配：在调用预算内生成结构化候选，不持有业务事务、不执行 SQL 或持久化上下文。 */
     @Override public SqlCandidate generate(SqlModelInput input) {
         if (endpoint.isBlank() || key.isBlank() || model.isBlank() || !permits.tryAcquire()) { throw new IllegalStateException("SQL模型未配置或繁忙。"); }
         try {

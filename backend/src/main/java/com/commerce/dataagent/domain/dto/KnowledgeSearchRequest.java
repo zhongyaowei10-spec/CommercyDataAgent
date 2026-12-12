@@ -7,6 +7,8 @@ import lombok.Setter;
 @Getter
 @Setter
 public class KnowledgeSearchRequest {
+    /** 用于知识检索的自然语言文本。 */
     private String query;
+    /** 知识类别，区分别名、指标定义、字段定义和问法示例等。 */
     private String knowledgeType;
 }

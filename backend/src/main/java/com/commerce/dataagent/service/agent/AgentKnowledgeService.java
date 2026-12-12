@@ -27,6 +27,7 @@ public class AgentKnowledgeService {
         this.index = index;
     }
 
+    /** 知识召回：组合精确别名和同版向量结果，写入本轮证据及降级标志，不保存会话上下文。 */
     public void recall(AgentRunState run) {
         String normalized = run.getQuestion().toLowerCase(Locale.ROOT).replaceAll("[\\s\\p{P}]", "");
         Map<String, AgentEvidenceVO> evidence = new LinkedHashMap<>();
@@ -69,6 +70,7 @@ public class AgentKnowledgeService {
         run.setEvidence(new java.util.ArrayList<>(evidence.values()));
     }
 
+    /** 证据组装：将已发布条目转换为带版本与来源的解释证据，供本轮答案和历史快照引用。 */
     public AgentEvidenceVO evidence(KnowledgeEntry entry, String version, String source) {
         AgentEvidenceVO result = new AgentEvidenceVO();
         result.setEntryId(entry.getEntryId());

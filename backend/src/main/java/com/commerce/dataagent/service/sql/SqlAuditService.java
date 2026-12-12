@@ -17,7 +17,7 @@ public class SqlAuditService {
     public SqlAuditService(SqlAuditMapper mapper,@Value("${commerce.chat.model:unconfigured-or-test}") String model) {
         this.mapper=mapper;this.model=model.substring(0,Math.min(120,model.length()));
     }
-    /** 与轮次快照一起提交，拒绝的SQL不保存未校验参数。 */
+    /** SQL 审计持久化：与轮次快照同事务记录版本、已校验 SQL、参数及结果摘要；拒绝的候选不保存未校验参数。 */
     @Transactional(propagation=Propagation.MANDATORY)
     public void save(AgentRunState run) {
         mapper.add(run,run.getSqlResult()==null ? null : run.getSqlResult().executedAt(),model,

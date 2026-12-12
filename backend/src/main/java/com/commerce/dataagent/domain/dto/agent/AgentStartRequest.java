@@ -7,6 +7,8 @@ import lombok.Setter;
 @Getter
 @Setter
 public class AgentStartRequest {
+    /** 问数模式：METRIC 使用固定指标，SQL 使用受控 SQL 查询。 */
     private String mode = "METRIC";
+    /** 从看板等入口带入的新会话初始条件，不继承其他会话。 */
     private AgentConditions initialConditions;
 }

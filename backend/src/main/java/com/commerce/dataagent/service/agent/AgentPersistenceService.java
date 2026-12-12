@@ -22,6 +22,7 @@ public class AgentPersistenceService {
     @org.springframework.beans.factory.annotation.Autowired
     public AgentPersistenceService(AgentConversationMapper mapper,com.commerce.dataagent.service.sql.SqlAuditService audit) { this.mapper=mapper;this.audit=audit; }
 
+    /** 执行权持久化：在短事务中确认会话归属并登记运行令牌，拒绝同一会话的并发写入；远程调用在事务外执行。 */
     @Transactional
     public AgentConversation claim(long id, long owner, String token) {
         AgentConversation owned = mapper.owned(id, owner);
@@ -35,6 +36,7 @@ public class AgentPersistenceService {
         return mapper.owned(id, owner);
     }
 
+    /** 上下文与历史持久化：同事务追加轮次快照及 SQL 审计，按固定指标的成功/澄清路线更新确认或草稿条件；失败不污染确认条件。 */
     @Transactional
     public void save(AgentRunState run) {
         AgentConversation conversation = mapper.lockOwned(run.getConversationId(), run.getOwnerId());

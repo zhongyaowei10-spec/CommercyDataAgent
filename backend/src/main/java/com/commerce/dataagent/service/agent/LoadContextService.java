@@ -13,6 +13,7 @@ public class LoadContextService {
     private final AnalyticsMapper analytics;
     public LoadContextService(AnalyticsMapper analytics) { this.analytics = analytics; }
 
+    /** 图节点 loadContext：复核运行身份并固定本轮规则版本；会话条件已由入口载入，此节点不保存上下文。 */
     public void apply(AgentRunState run) {
         String name = AnalyticsPermissions.requireOperator();
         if (!name.equals(run.getOwnerName())) {

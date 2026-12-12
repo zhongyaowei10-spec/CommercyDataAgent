@@ -24,6 +24,7 @@ public class ValidateRouteService {
     public ValidateRouteService(AgentRoutingRules rules, AnalyticsMapper mapper, AgentFilterMapper filters, com.commerce.dataagent.service.sql.SqlAgentService sql) {
         this.rules = rules; this.mapper = mapper; this.filters = filters; this.sql=sql;
     }
+    /** 图节点 validateRoute：校验候选、解析筛选并确定查询、澄清、解释或失败路线；此处不执行经营查询。 */
     public void apply(AgentRunState run) {
         if (run.getSqlMode()) { sql.validate(run); return; }
         try {
@@ -44,6 +45,7 @@ public class ValidateRouteService {
         }
     }
 
+    /** 筛选解析：将模型给出的商品或分类名称解析为唯一业务标识，歧义和不存在的对象交由用户澄清。 */
     private boolean resolveFilters(AgentIntentCandidate candidate) {
         if (candidate == null || candidate.getOverrides() == null) {
             return true;

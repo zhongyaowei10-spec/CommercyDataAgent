@@ -21,6 +21,7 @@ public class ComposeAnswerService {
     public ComposeAnswerService(AnalyticsMapper analytics, KnowledgeMapper knowledge, AgentKnowledgeService evidence, com.commerce.dataagent.service.sql.SqlAgentService sql) {
         this.analytics = analytics; this.knowledge = knowledge; this.evidence = evidence; this.sql=sql;
     }
+    /** 图节点 composeAnswer：依据本轮查询快照或同版口径证据组织答案，不重新执行经营查询。 */
     public void apply(AgentRunState run) {
         if (run.getSqlMode()) { sql.compose(run); return; }
         if (run.getRoute() == RouteDecision.QUERY) {

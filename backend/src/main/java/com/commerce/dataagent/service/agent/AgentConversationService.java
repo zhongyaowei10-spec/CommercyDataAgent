@@ -38,7 +38,7 @@ public class AgentConversationService {
         this.mapper=mapper;this.persistence=persistence;this.graph=graph;this.clock=clock;this.sql=sql;
     }
 
-    /** 看板实际条件仅在创建时复制；普通创建从空条件开始。 */
+    /** 会话入口：创建当前用户独立的问数上下文，保存初始条件及 METRIC/SQL 模式，不继承其他会话。 */
     public AgentConversationVO start(AgentStartRequest request) {
         long owner = owner();
         AgentConditions initial = request == null ? null : request.getInitialConditions();
@@ -61,6 +61,7 @@ public class AgentConversationService {
         return view(requireOwned(conversation.getId(), owner), false);
     }
 
+    /** 上下文读取：列出当前用户拥有的问数会话，不读取其他用户的上下文。 */
     public List<AgentConversationVO> list() {
         long owner = owner();
         List<AgentConversationVO> result = new ArrayList<>();
@@ -70,11 +71,12 @@ public class AgentConversationService {
         return result;
     }
 
+    /** 历史读取：校验会话归属后还原已保存轮次快照，不重新调用模型或执行查询。 */
     public AgentConversationVO detail(long id) {
         return view(requireOwned(id, owner()), true);
     }
 
-    /** 归属校验后串行运行本轮，重新取得生效版本并追加审计。 */
+    /** 提问入口：校验归属和问题后启动新一轮 Graph，本轮重新固定生效规则版本并追加历史。 */
     public AgentTurnVO ask(long id, AgentTurnRequest request) {
         long owner = owner();
         requireOwned(id, owner);
@@ -83,7 +85,7 @@ public class AgentConversationService {
         return run(id, owner, question.strip(), null, null, false);
     }
 
-    /** 沿原输入与条件追加重试轮；同一原轮重复提交返回已有重试结果。 */
+    /** 重试入口：沿原失败轮次的输入与条件追加重试结果；同一原轮的重复重试返回已有结果，且重新校验归属。 */
     public AgentTurnVO retry(long id, long turnId) {
         long owner = owner();
         requireOwned(id, owner);
@@ -100,7 +102,7 @@ public class AgentConversationService {
         return run(id, owner, original.getQuestion(), previous, null, false);
     }
 
-    /** 管理员专用试问保留候选审计，不提交普通确认条件。 */
+    /** 候选试问入口：管理员在独立试问会话中运行指定版本，不推进普通会话的已确认条件。 */
     public AgentTurnVO trial(String version, AgentTurnRequest request) {
         com.commerce.dataagent.security.KnowledgePermissions.requireAdmin();
         validateQuestion(request == null ? null : request.getQuestion());
@@ -108,6 +110,7 @@ public class AgentConversationService {
         return run(conversation.getId(), owner(), request.getQuestion().strip(), null, version, true);
     }
 
+    /** SQL 候选试问入口：管理员以指定规则版本运行 SQL Graph，保留独立试问历史及审计。 */
     public AgentTurnVO trialSql(String version,AgentTurnRequest request) {
         com.commerce.dataagent.security.KnowledgePermissions.requireAdmin();
         validateQuestion(request==null ? null : request.getQuestion());
@@ -116,6 +119,7 @@ public class AgentConversationService {
         return run(conversation.getId(),owner(),request.getQuestion().strip(),null,version,true);
     }
 
+    /** 单轮编排：取得会话执行权、恢复确认/草稿上下文和重试条件，再调用七节点 Graph；结束时释放执行权。 */
     private AgentTurnVO run(long id, long owner, String question, AgentRunState previous, String version, boolean trial) {
         String token = UUID.randomUUID().toString();
         AgentConversation conversation = persistence.claim(id, owner, token);
@@ -152,6 +156,7 @@ public class AgentConversationService {
         }
     }
 
+    /** 身份上下文：把当前认证用户名解析为后台账号标识，拒绝缺失或失效的经营身份。 */
     private long owner() {
         String name = AnalyticsPermissions.requireOperator();
         Long owner = mapper.ownerId(name);
@@ -161,6 +166,7 @@ public class AgentConversationService {
         return owner;
     }
 
+    /** 归属校验：只返回当前用户拥有的会话，避免读取或修改他人的上下文。 */
     private AgentConversation requireOwned(long id, long owner) {
         AgentConversation conversation = mapper.owned(id, owner);
         if (conversation == null) {
@@ -169,12 +175,14 @@ public class AgentConversationService {
         return conversation;
     }
 
+    /** 入口校验：限定问题长度并拒绝空问题，不进行意图解析或路由。 */
     private void validateQuestion(String question) {
         if (question == null || question.isBlank() || question.length() > 1000) {
             throw AnalyticsFailure.invalid("请输入 1 至 1000 字的问题。");
         }
     }
 
+    /** 响应组装：将持久化会话条件与可选的历史轮次转换为前端会话视图。 */
     private AgentConversationVO view(AgentConversation conversation, boolean includeTurns) {
         AgentConversationVO view = new AgentConversationVO();
         view.setMode(conversation.getMode()); view.setId(conversation.getId()); view.setCreatedAt(conversation.getCreatedAt());
@@ -189,6 +197,7 @@ public class AgentConversationService {
         return view;
     }
 
+    /** 历史还原：从已保存的运行状态 JSON 组装轮次答案、证据和查询结果，不重跑 Graph。 */
     private AgentTurnVO turnView(AgentTurn turn) {
         AgentRunState snapshot = json.readValue(turn.getSnapshotJson(), AgentRunState.class);
         AgentTurnVO view = new AgentTurnVO();

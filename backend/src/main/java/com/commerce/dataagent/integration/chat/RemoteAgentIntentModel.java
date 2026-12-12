@@ -51,6 +51,7 @@ public class RemoteAgentIntentModel implements AgentIntentModel {
         this.timeoutSeconds = timeoutSeconds; this.permits = new Semaphore(concurrency); this.clock = clock;
     }
 
+    /** 远程模型适配：发送问题及有界条件/证据并解析意图候选；会话保存和路由决策由业务层负责。 */
     @Override
     public AgentIntentCandidate parse(String question, AgentConditions context, List<AgentEvidenceVO> evidence) {
         if (endpoint.isBlank() || apiKey.isBlank() || model.isBlank() || !permits.tryAcquire()) {

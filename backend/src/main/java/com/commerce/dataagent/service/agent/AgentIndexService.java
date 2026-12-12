@@ -22,6 +22,7 @@ public class AgentIndexService {
             KnowledgeVectorIndex index, AgentConversationService conversations) {
         this.knowledge = knowledge; this.analytics = analytics; this.index = index; this.conversations = conversations;
     }
+    /** 索引准备入口：管理员构建当前生效版知识索引并登记可用身份，不切换生效规则版本。 */
     public Map<String, Object> prepareActive() {
         KnowledgePermissions.requireAdmin();
         String version = analytics.activeVersion();
@@ -32,6 +33,7 @@ public class AgentIndexService {
         knowledge.indexReady(build);
         return Map.of("version", version, "modelId", build.getModelId(), "dimensions", build.getDimensions(), "status", "INDEXED");
     }
+    /** 候选试问入口：确认候选已完成索引构建后交给会话服务试问，不直接编排 Graph 节点。 */
     public AgentTurnVO trial(String version, AgentTurnRequest request) {
         KnowledgePermissions.requireAdmin();
         KnowledgeBuildPO build = knowledge.build(version);

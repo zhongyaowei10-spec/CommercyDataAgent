@@ -7,6 +7,8 @@ import lombok.Setter;
 @Getter
 @Setter
 public class KnowledgeRuleRequest {
+    /** 草稿修订号，更新或构建时用于检测并发修改。 */
     private long revision;
+    /** 本次新增或修改的指标规则。 */
     private MetricRuleDTO rule;
 }

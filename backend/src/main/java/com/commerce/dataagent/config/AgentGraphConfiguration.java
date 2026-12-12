@@ -20,6 +20,7 @@ import static com.alibaba.cloud.ai.graph.action.AsyncEdgeAction.edge_async;
 public class AgentGraphConfiguration {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
+    /** Graph 装配：将七个节点服务编译为会话入口可调用的单轮执行函数。 */
     @Bean
     UnaryOperator<AgentRunState> commerceAgentGraph(LoadContextService load, RetrieveKnowledgeService retrieve,
             ParseIntentService parse, ValidateRouteService route, ExecuteQueryService execute,
@@ -29,6 +30,7 @@ public class AgentGraphConfiguration {
         return run -> invoke(graph, run);
     }
 
+    /** Graph 路由编排：查询路线进入 executeQuery，其他路线直接组织答案，最后统一进入 saveTurn 保存轮次。 */
     public static CompiledGraph compile(Consumer<AgentRunState> load, Consumer<AgentRunState> retrieve,
                                         Consumer<AgentRunState> parse, Consumer<AgentRunState> route,
                                         Consumer<AgentRunState> execute, Consumer<AgentRunState> compose,
@@ -55,6 +57,7 @@ public class AgentGraphConfiguration {
         return graph.compile();
     }
 
+    /** 节点状态适配：读取 JSON 运行状态、记录节点路径并执行节点后回写 JSON；仅传递图内状态，不写数据库。 */
     private static void add(StateGraph graph, String name, Consumer<AgentRunState> node) throws Exception {
         graph.addNode(name, node_async(state -> {
             AgentRunState run = decode(state.value("run", String.class).orElseThrow());
@@ -64,11 +67,13 @@ public class AgentGraphConfiguration {
         }));
     }
 
+    /** Graph 执行入口：把本轮状态编码为图输入，运行图并还原最终状态，隔离不同轮次的可变对象。 */
     public static AgentRunState invoke(CompiledGraph graph, AgentRunState run) {
         return decode(graph.invoke(Map.of("run", JSON.writeValueAsString(run))).orElseThrow()
                 .value("run", String.class).orElseThrow());
     }
 
+    /** 图内上下文还原：将状态 JSON 转换为本轮对象，不读取历史会话或执行持久化。 */
     private static AgentRunState decode(String json) {
         return JSON.readValue(json, AgentRunState.class);
     }

@@ -22,6 +22,7 @@ public class SqlIndexService {
     public SqlIndexService(SqlCatalogService catalog,SqlCatalogMapper metadata,SqlIndexMapper mapper,SqlSchemaVectorIndex vectors) {
         this.catalog=catalog;this.metadata=metadata;this.mapper=mapper;this.vectors=vectors;
     }
+    /** 目录索引准备：管理员验证物理目录后取得构建租约，构建独立 SQL 集合并登记成功或失败状态。 */
     public void prepare(String rule) {
         KnowledgePermissions.requireAdmin();
         SqlCatalogSnapshot snapshot=catalog.snapshot(rule); catalog.verifyPhysical(snapshot);
@@ -37,10 +38,12 @@ public class SqlIndexService {
             mapper.complete(build.getVersion(),token,"FAILED","INDEX_UNAVAILABLE"); throw failure;
         }
     }
+    /** 索引状态读取：按目录、规则、模型及维度核对持久索引身份，不自动触发重建。 */
     public boolean ready(SqlCatalogSnapshot snapshot) {
         Map<String,Object> index=mapper.index(snapshot.version(),snapshot.ruleVersion(),vectors.modelId(),vectors.dimensions());
         return index!=null && "INDEXED".equals(index.get("status")) && vectors.collectionName().equals(index.get("collection_name"));
     }
+    /** 目录知识召回：仅接收当前版本且属于授权目录的命中，返回候选表与关联的知识上下文。 */
     public List<KnowledgeEntry> recall(SqlCatalogSnapshot snapshot,String question) {
         if (!ready(snapshot)) { throw new IllegalStateException("SQL目录索引尚未准备。"); }
         Map<String,KnowledgeEntry> allowed=new LinkedHashMap<>();
@@ -52,6 +55,7 @@ public class SqlIndexService {
         }
         return result;
     }
+    /** 索引文档组装：把已发布表定义和关联定义转换为知识条目，不读取业务行或评测答案。 */
     public List<KnowledgeEntry> entries(SqlCatalogSnapshot snapshot) {
         List<KnowledgeEntry> result=new ArrayList<>();
         for (Map<String,Object> t:metadata.tables(snapshot.version())) {
@@ -64,13 +68,16 @@ public class SqlIndexService {
         }
         return result;
     }
+    /** 目录条目组装：为同版目录对象生成稳定身份及说明，供索引构建和召回核对。 */
     private KnowledgeEntry entry(SqlCatalogSnapshot s,String id,String type,String title,String body) {
         KnowledgeEntry e=new KnowledgeEntry();e.setEntryId(uuid(s.ruleVersion()+":"+s.version()+":"+id));
         e.setKnowledgeType(type);e.setTargetId(id);e.setTitle(title);e.setBody(body);return e;
     }
+    /** 索引身份组装：固定目录、规则、Embedding 模型和维度的组合，供适配器定位持久集合。 */
     private KnowledgeBuildPO build(SqlCatalogSnapshot s) {
         KnowledgeBuildPO b=new KnowledgeBuildPO();b.setVersion(uuid(s.ruleVersion()+":"+s.version()));b.setModelId(vectors.modelId());
         b.setDimensions(vectors.dimensions());b.setCollectionName(vectors.collectionName());b.setStatus("INDEXED");return b;
     }
+    /** 稳定身份计算：相同版本和目录对象始终得到相同标识，避免重复构建产生不同条目身份。 */
     private String uuid(String value) { return UUID.nameUUIDFromBytes(value.getBytes(StandardCharsets.UTF_8)).toString(); }
 }

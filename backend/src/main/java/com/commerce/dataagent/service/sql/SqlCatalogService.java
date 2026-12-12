@@ -13,6 +13,7 @@ public class SqlCatalogService {
     private final SqlCatalogMapper mapper;
     private final JsonMapper json=JsonMapper.builder().build();
     public SqlCatalogService(SqlCatalogMapper mapper) { this.mapper=mapper; }
+    /** 目录上下文读取：按固定规则版本加载不可变表列、类型及关联快照，不允许向量结果扩大授权范围。 */
     public SqlCatalogSnapshot snapshot(String release) {
         Map<String,Object> binding=mapper.binding(release);
         if (binding==null || !"SQL-1".equals(binding.get("query_contract_version"))) { throw new IllegalStateException("该规则版本未绑定兼容SQL目录。"); }
@@ -43,6 +44,7 @@ public class SqlCatalogService {
         return new SqlCatalogSnapshot(version,release,schema,tables,relations,types);
     }
 
+    /** 目录漂移校验：对照授权视图的实际列类型检查快照，发现不一致时阻止后续 SQL 执行。 */
     public void verifyPhysical(SqlCatalogSnapshot snapshot) {
         Map<String,Map<String,String>> actual=new LinkedHashMap<>();
         for (Map<String,Object> c:mapper.physical(snapshot.schema())) {
@@ -52,5 +54,6 @@ public class SqlCatalogService {
             if (!expected.getValue().equals(actual.get(expected.getKey()))) { throw new IllegalStateException("授权视图与目录不一致："+expected.getKey()); }
         }
     }
+    /** 事实覆盖读取：返回已知历史起点和完整性声明，用于判断是否缺少可靠的业务历史。 */
     public List<Map<String,Object>> coverage() { return mapper.coverage(); }
 }

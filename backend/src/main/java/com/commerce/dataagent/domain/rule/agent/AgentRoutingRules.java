@@ -21,6 +21,7 @@ public class AgentRoutingRules {
         this.ranges = ranges;
     }
 
+    /** 路由规则：合并候选与上下文，检查已发布指标和缺失条件，再决定查询、澄清、解释、缺数据或重试。 */
     public void validate(AgentRunState run, Set<String> metrics) {
         if (run.getFailureCode() != null) {
             decide(run, RouteDecision.RETRYABLE_FAILURE, "解析服务暂不可用，请重试。");
@@ -96,6 +97,7 @@ public class AgentRoutingRules {
         decide(run, RouteDecision.QUERY, null);
     }
 
+    /** 上下文合并规则：只覆盖候选明确声明的条件键，未声明的条件沿用基础上下文，避免追问误清空条件。 */
     public AgentConditions merge(AgentConditions base, AgentIntentCandidate candidate) {
         AgentConditions result = copy(base);
         for (String field : candidate.getOverrides()) {
@@ -136,6 +138,7 @@ public class AgentRoutingRules {
         return result;
     }
 
+    /** 条件规则：核对筛选标识、分组和时间范围，不访问经营数据或保存上下文。 */
     public void validateConditions(AgentConditions conditions) {
         if ((conditions.getSkuId() != null && conditions.getSkuId() <= 0)
                 || (conditions.getCategoryId() != null && conditions.getCategoryId() <= 0)
@@ -147,6 +150,7 @@ public class AgentRoutingRules {
         }
     }
 
+    /** 上下文复制：创建独立的指标条件对象，避免本轮修改直接污染已确认或待澄清条件。 */
     public static AgentConditions copy(AgentConditions source) {
         AgentConditions target = new AgentConditions();
         if (source == null) {
@@ -162,6 +166,7 @@ public class AgentRoutingRules {
         return target;
     }
 
+    /** 查询适配：将已解析的会话条件转换为共享经营查询请求，不在此执行查询。 */
     public static AnalyticsQuery query(AgentConditions conditions) {
         AnalyticsQuery query = new AnalyticsQuery();
         query.setMetric(conditions.getMetric());
@@ -173,6 +178,7 @@ public class AgentRoutingRules {
         return query;
     }
 
+    /** 路由状态写入：统一设置当前轮次的处理路线及提示，供 Graph 的条件边选择后续节点。 */
     private void decide(AgentRunState run, RouteDecision route, String message) {
         run.setRoute(route);
         run.setMessage(message);
