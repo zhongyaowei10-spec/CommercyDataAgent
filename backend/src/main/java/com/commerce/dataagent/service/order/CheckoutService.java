@@ -8,6 +8,8 @@ import com.commerce.dataagent.domain.po.SkuPO;
 import com.commerce.dataagent.domain.vo.OrderDetailVO;
 import com.commerce.dataagent.exception.OrderFailure;
 import com.commerce.dataagent.mapper.CatalogMapper;
+import com.commerce.dataagent.service.business.CatalogService;
+import com.commerce.dataagent.service.business.InventoryService;
 import com.commerce.dataagent.mapper.CustomerOrderMapper;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -27,11 +29,16 @@ public class CheckoutService {
     private final CustomerOrderMapper customerOrderMapper;
     private final OrderQueryService orderQueryService;
 
+    private final CatalogService catalog;
+    private final InventoryService inventory;
+    private final OrderHistoryService history;
+
     CheckoutService(CatalogMapper catalogMapper, CustomerOrderMapper customerOrderMapper,
-                    OrderQueryService orderQueryService) {
+                    OrderQueryService orderQueryService, CatalogService catalog, InventoryService inventory, OrderHistoryService history) {
         this.catalogMapper = catalogMapper;
         this.customerOrderMapper = customerOrderMapper;
         this.orderQueryService = orderQueryService;
+        this.catalog=catalog; this.inventory=inventory; this.history=history;
     }
 
     @Transactional
@@ -52,6 +59,7 @@ public class CheckoutService {
             }
         }
 
+        catalog.lockForCheckout(new ArrayList<>(requestedItems.keySet()));
         List<ReservedItem> reservedItems = new ArrayList<>();
         BigDecimal total = BigDecimal.ZERO;
         for (RequestedItem requestedItem : requestedItems.values()) {
@@ -62,8 +70,7 @@ public class CheckoutService {
             if (sku.unitPrice().compareTo(requestedItem.unitPrice()) != 0) {
                 throw OrderFailure.conflict(sku.name() + "价格已变化，请确认最新售价。");
             }
-            int reservedRows = catalogMapper.reserve(sku.skuId(), requestedItem.quantity());
-            if (reservedRows != 1) {
+            if (sku.availableQuantity() < requestedItem.quantity()) {
                 throw OrderFailure.conflict(sku.name() + "库存不足，请调整购买数量。");
             }
             reservedItems.add(new ReservedItem(sku, requestedItem.quantity()));
@@ -80,7 +87,9 @@ public class CheckoutService {
             throw OrderFailure.missing();
         }
         Order order = orderQueryService.findOwned(orderNumber, username);
+        history.created(order,username);
         for (ReservedItem reservedItem : reservedItems) {
+            inventory.change(reservedItem.sku().skuId(),"RESERVE",0,reservedItem.quantity(),order.id(),"reserve-"+order.id(),null,username);
             customerOrderMapper.addItem(order.id(), reservedItem.sku(), reservedItem.quantity());
         }
         return orderQueryService.customerDetail(order);

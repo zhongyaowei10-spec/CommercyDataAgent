@@ -26,13 +26,17 @@ public class FulfillmentService {
     private final FulfillmentMapper fulfillmentMapper;
     private final OrderLifecycleMapper orderLifecycleMapper;
     private final OrderLifecycleService orderLifecycleService;
+    private final com.commerce.dataagent.service.business.InventoryService inventory;
+    private final OrderHistoryService history;
+    private final java.time.Clock clock;
 
     FulfillmentService(CustomerOrderMapper customerOrderMapper, FulfillmentMapper fulfillmentMapper,
-                       OrderLifecycleMapper orderLifecycleMapper, OrderLifecycleService orderLifecycleService) {
+                       OrderLifecycleMapper orderLifecycleMapper, OrderLifecycleService orderLifecycleService, com.commerce.dataagent.service.business.InventoryService inventory, OrderHistoryService history, java.time.Clock clock) {
         this.customerOrderMapper = customerOrderMapper;
         this.fulfillmentMapper = fulfillmentMapper;
         this.orderLifecycleMapper = orderLifecycleMapper;
         this.orderLifecycleService = orderLifecycleService;
+        this.inventory=inventory; this.history=history; this.clock=clock;
     }
 
     @Transactional
@@ -46,7 +50,7 @@ public class FulfillmentService {
         String trackingNumber = request.trackingNumber().strip();
         int affectedRows = fulfillmentMapper.ship(order.id(), carrier, trackingNumber, operatorUsername);
         requireUpdated(affectedRows, "Could not record shipment");
-        orderLifecycleService.changeStatus(order, OrderStatus.SHIPPED);
+        history.transition(order,OrderStatus.SHIPPED,null,operatorUsername);
     }
 
     @Transactional
@@ -56,7 +60,9 @@ public class FulfillmentService {
             return;
         }
         requireStatus(order, OrderStatus.SHIPPED, "只有已发货订单可以确认收货。");
-        orderLifecycleService.changeStatus(order, OrderStatus.COMPLETED);
+        java.time.Instant received=clock.instant();
+        fulfillmentMapper.receive(order.id(),received);
+        history.transition(order,OrderStatus.COMPLETED,null,username,received);
     }
 
     @Transactional
@@ -67,7 +73,7 @@ public class FulfillmentService {
         Order order = orderLifecycleService.lockOwned(orderNumber, username);
         requireStatus(order, OrderStatus.PENDING_SHIPMENT, "只有已支付、未发货且没有进行中退款的订单可以申请整单退款。");
         fulfillmentMapper.requestRefund(order.id(), request.reason().strip());
-        orderLifecycleService.changeStatus(order, OrderStatus.REFUND_REQUESTED);
+        history.transition(order,OrderStatus.REFUND_REQUESTED,null,username);
     }
 
     @Transactional
@@ -95,7 +101,7 @@ public class FulfillmentService {
         if (affectedRows != 1) {
             throw OrderFailure.conflict(order.status(), "退款申请已变化，请刷新后重新审核。");
         }
-        orderLifecycleService.changeStatus(order, nextOrderStatus);
+        history.transition(order,nextOrderStatus,request.approved() ? "REFUND_APPROVED" : "REFUND_REJECTED",operatorUsername);
     }
 
     @Transactional
@@ -108,11 +114,10 @@ public class FulfillmentService {
         int completedRows = fulfillmentMapper.completeRefund(order.id());
         requireUpdated(completedRows, "Could not complete refund request");
         for (OrderItemPO orderItem : customerOrderMapper.items(order.id())) {
-            int restockedRows = orderLifecycleMapper.restock(orderItem.skuId(), orderItem.quantity());
-            requireUpdated(restockedRows, "Could not return refunded stock");
+            inventory.change(orderItem.skuId(),"REFUND_RESTORE",orderItem.quantity(),0,order.id(),"refund-"+order.id(),null,null);
         }
         orderLifecycleMapper.addEvent(order.id(), OrderEventType.REFUND, order.totalAmount());
-        orderLifecycleService.changeStatus(order, OrderStatus.REFUNDED);
+        history.transition(order,OrderStatus.REFUNDED,null,null);
     }
 
     private Order lockManaged(String orderNumber) {

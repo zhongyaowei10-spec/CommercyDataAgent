@@ -22,7 +22,7 @@ class CheckoutServiceTest {
 
     private final CatalogMapper catalog = mock(CatalogMapper.class);
     private final CustomerOrderMapper orders = mock(CustomerOrderMapper.class);
-    private final CheckoutService checkout = new CheckoutService(catalog, orders, mock(OrderQueryService.class));
+    private final CheckoutService checkout = new CheckoutService(catalog, orders, mock(OrderQueryService.class), mock(com.commerce.dataagent.service.business.CatalogService.class), mock(com.commerce.dataagent.service.business.InventoryService.class), mock(OrderHistoryService.class));
     private final AddressDTO address = new AddressDTO("收货人", "123", "地址");
 
     @Test
@@ -57,7 +57,6 @@ class CheckoutServiceTest {
 
         InOrder lockOrder = inOrder(catalog);
         lockOrder.verify(catalog).lock(10);
-        lockOrder.verify(catalog).reserve(10, 2);
         lockOrder.verify(catalog).lock(20);
         verifyNoInteractions(orders);
     }

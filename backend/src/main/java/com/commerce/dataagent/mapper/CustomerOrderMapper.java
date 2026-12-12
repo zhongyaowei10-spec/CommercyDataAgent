@@ -53,9 +53,9 @@ public interface CustomerOrderMapper {
     List<OrderItemPO> items(@Param("orderId") long orderId);
 
     @Insert("""
-            INSERT INTO orders (order_number, customer_id, order_status, total_amount, created_at, recipient, phone, street)
+            INSERT INTO orders (order_number, customer_id, order_status, total_amount, created_at, recipient, phone, street, payment_expires_at)
             SELECT #{number}, id, 'PENDING_PAYMENT', #{total}, CURRENT_TIMESTAMP(6),
-                   #{address.recipient}, #{address.phone}, #{address.street}
+                   #{address.recipient}, #{address.phone}, #{address.street}, TIMESTAMPADD(MINUTE,30,CURRENT_TIMESTAMP(6))
             FROM accounts WHERE username = #{username} AND account_role = 'CUSTOMER'
             """)
     int create(@Param("number") String number, @Param("username") String username,
@@ -63,9 +63,10 @@ public interface CustomerOrderMapper {
 
     @Insert("""
             INSERT INTO order_items (order_id, sku_id, sku_code, product_name, category_id, category_name,
-                                     unit_price, quantity)
-            VALUES (#{orderId}, #{sku.skuId}, #{sku.skuCode}, #{sku.name}, #{sku.categoryId}, #{sku.categoryName},
-                    #{sku.unitPrice}, #{quantity})
+                                     unit_price, quantity, product_id, product_code, specification)
+            SELECT #{orderId}, #{sku.skuId}, #{sku.skuCode}, #{sku.name}, #{sku.categoryId}, #{sku.categoryName},
+                    #{sku.unitPrice}, #{quantity},p.id,p.product_code,s.specification
+            FROM skus s JOIN products p ON p.id=s.product_id WHERE s.id=#{sku.skuId}
             """)
     void addItem(@Param("orderId") long orderId, @Param("sku") SkuPO sku,
                  @Param("quantity") int quantity);

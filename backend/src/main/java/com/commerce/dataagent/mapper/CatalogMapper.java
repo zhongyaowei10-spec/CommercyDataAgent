@@ -16,10 +16,10 @@ public interface CatalogMapper {
             FROM skus s JOIN categories c ON c.id = s.category_id
             """;
 
-    @Select(SKU_DETAILS + " ORDER BY s.id")
+    @Select(SKU_DETAILS + " JOIN products p ON p.id=s.product_id WHERE s.status='ACTIVE' AND p.status='ACTIVE' AND c.active=TRUE ORDER BY s.id LIMIT 500")
     List<SkuPO> list();
 
-    @Select(SKU_DETAILS + " WHERE s.id = #{id} FOR UPDATE OF s")
+    @Select(SKU_DETAILS + " WHERE s.id = #{id} AND s.status='ACTIVE' FOR UPDATE OF s")
     SkuPO lock(@Param("id") long id);
 
     @Update("""

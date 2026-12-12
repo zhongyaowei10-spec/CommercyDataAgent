@@ -8,6 +8,10 @@ import com.commerce.dataagent.exception.OrderFailure;
 import com.commerce.dataagent.mapper.CustomerOrderMapper;
 import com.commerce.dataagent.mapper.OrderLifecycleMapper;
 import org.springframework.stereotype.Service;
+import com.commerce.dataagent.mapper.OrderHistoryMapper;
+import com.commerce.dataagent.service.business.InventoryService;
+import java.time.Clock;
+import java.time.Instant;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 编排订单支付与关闭，维护状态迁移、库存和事件的一致性。 */
@@ -17,9 +21,15 @@ public class OrderLifecycleService {
     private final CustomerOrderMapper customerOrderMapper;
     private final OrderLifecycleMapper orderLifecycleMapper;
 
-    OrderLifecycleService(CustomerOrderMapper customerOrderMapper, OrderLifecycleMapper orderLifecycleMapper) {
+    private final InventoryService inventory;
+    private final OrderHistoryService history;
+    private final OrderHistoryMapper historyMapper;
+    private final Clock clock;
+
+    OrderLifecycleService(CustomerOrderMapper customerOrderMapper, OrderLifecycleMapper orderLifecycleMapper, InventoryService inventory, OrderHistoryService history, OrderHistoryMapper historyMapper, Clock clock) {
         this.customerOrderMapper = customerOrderMapper;
         this.orderLifecycleMapper = orderLifecycleMapper;
+        this.inventory=inventory; this.history=history; this.historyMapper=historyMapper; this.clock=clock;
     }
 
     @Transactional
@@ -29,12 +39,13 @@ public class OrderLifecycleService {
             return;
         }
         requireStatus(order, OrderStatus.PENDING_PAYMENT, "只有待支付订单可以模拟支付。");
+        Instant expiry=historyMapper.expiry(order.id());
+        if (expiry!=null && !clock.instant().isBefore(expiry)) { throw OrderFailure.conflict("订单已超过支付时限。"); }
         for (OrderItemPO orderItem : customerOrderMapper.items(order.id())) {
-            int affectedRows = orderLifecycleMapper.consumeStock(orderItem.skuId(), orderItem.quantity());
-            requireUpdated(affectedRows, "Could not consume order stock");
+            inventory.change(orderItem.skuId(),"PAYMENT_DEDUCT",-orderItem.quantity(),-orderItem.quantity(),order.id(),"payment-"+order.id(),null,username);
         }
         orderLifecycleMapper.addEvent(order.id(), OrderEventType.PAYMENT, order.totalAmount());
-        changeStatus(order, OrderStatus.PENDING_SHIPMENT);
+        history.transition(order,OrderStatus.PENDING_SHIPMENT,null,username);
     }
 
     @Transactional
@@ -44,11 +55,22 @@ public class OrderLifecycleService {
             return;
         }
         requireStatus(order, OrderStatus.PENDING_PAYMENT, "只有待支付订单可以关单。");
-        for (OrderItemPO orderItem : customerOrderMapper.items(order.id())) {
-            int affectedRows = orderLifecycleMapper.releaseStock(orderItem.skuId(), orderItem.quantity());
-            requireUpdated(affectedRows, "Could not release order stock");
+        closeOrder(order,"CUSTOMER_CANCEL",username);
+    }
+
+    @Transactional
+    public void closeExpired(String number) {
+        Order order=OrderQueryService.requireOrder(customerOrderMapper.lockManaged(number));
+        Instant expiry=historyMapper.expiry(order.id());
+        if (order.status()!=OrderStatus.PENDING_PAYMENT || expiry==null || clock.instant().isBefore(expiry)) { return; }
+        closeOrder(order,"TIMEOUT",null);
+    }
+
+    private void closeOrder(Order order, String reason, String actor) {
+        for (OrderItemPO item:customerOrderMapper.items(order.id())) {
+            inventory.change(item.skuId(),"RELEASE",0,-item.quantity(),order.id(),"close-"+order.id(),reason,actor);
         }
-        changeStatus(order, OrderStatus.CLOSED);
+        history.transition(order,OrderStatus.CLOSED,reason,actor);
     }
 
     Order lockOwned(String orderNumber, String username) {
@@ -56,8 +78,7 @@ public class OrderLifecycleService {
     }
 
     void changeStatus(Order order, OrderStatus nextStatus) {
-        int affectedRows = orderLifecycleMapper.changeStatus(order.id(), order.status(), nextStatus);
-        requireUpdated(affectedRows, "Order state changed during transaction");
+        history.transition(order,nextStatus,null,null);
     }
 
     static void requireStatus(Order order, OrderStatus status, String message) {

@@ -21,13 +21,16 @@ public interface FulfillmentMapper {
     int ship(@Param("id") long id, @Param("carrier") String carrier, @Param("tracking") String tracking,
              @Param("operator") String operator);
 
+    @Update("UPDATE order_shipments SET received_at=#{time} WHERE order_id=#{id}")
+    void receive(@Param("id") long id,@Param("time") java.time.Instant time);
+
     @Select("""
             SELECT carrier, tracking_number, shipped_at FROM order_shipments WHERE order_id = #{id}
             """)
     Shipment shipment(@Param("id") long id);
 
     @Insert("""
-            INSERT INTO order_refunds (order_id, reason, refund_status) VALUES (#{id}, #{reason}, 'REQUESTED')
+            INSERT INTO order_refunds (order_id, reason, refund_status,requested_amount,reason_code) SELECT id,#{reason},'REQUESTED',total_amount,'OTHER' FROM orders WHERE id=#{id}
             """)
     void requestRefund(@Param("id") long id, @Param("reason") String reason);
 
@@ -42,7 +45,7 @@ public interface FulfillmentMapper {
                      @Param("reason") String reason, @Param("operator") String operator);
 
     @Update("""
-            UPDATE order_refunds SET refund_status = 'REFUNDED' WHERE order_id = #{id} AND refund_status = 'APPROVED'
+            UPDATE order_refunds SET refund_status = 'REFUNDED',completed_at=CURRENT_TIMESTAMP(6),updated_at=CURRENT_TIMESTAMP(6) WHERE order_id = #{id} AND refund_status = 'APPROVED'
             """)
     int completeRefund(@Param("id") long id);
 
