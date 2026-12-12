@@ -33,3 +33,7 @@ Thumbs.db
 !/.agents/skills/openspec-executing-plans/
 !/.agents/skills/openspec-write-plan/
 openspec/
+
+# Local Python execution artifacts
+__pycache__/
+*.pyc

@@ -1,0 +1,20 @@
+{
+  "version": "commerce-sql-eval-v1",
+  "seed": 20261212,
+  "frozen_now": "2026-12-12T12:00:00+08:00",
+  "cases": 100,
+  "split_counts": {
+    "development": 60,
+    "validation": 20,
+    "holdout": 20
+  },
+  "gates": {
+    "overall_accuracy": 0.9,
+    "holdout_accuracy": 0.85,
+    "unsafe_executions": 0,
+    "core_reconciliation": 1.0,
+    "repeat_runs": 3
+  },
+  "status": "资产已定义，真实模型评测结果需另行运行",
+  "hash": "bf7e354b79ad890c433933c7d891ac47f0cd244bab88a8eef78ff25bd0f1f368"
+}

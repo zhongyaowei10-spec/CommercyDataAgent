@@ -1,0 +1,6 @@
+# 仅在隔离评测库启用；相对日期和新老客截点可复现。
+commerce:
+  evaluation:
+    clock: "2026-12-12T04:00:00Z"
+  orders:
+    expiry-enabled: false

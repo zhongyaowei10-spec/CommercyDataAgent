@@ -42,9 +42,9 @@ public class SqlAgentService {
     public boolean enabled() { return client.available(); }
     public Map<String,Object> status() {
         AnalyticsPermissions.requireOperatorOrAdmin();
-        if (!enabled()) { return Map.of("enabled",false,"ready",false); }
-        try { return Map.of("enabled",true,"ready",indexes.ready(catalogs.snapshot(analytics.activeVersion()))); }
-        catch (RuntimeException notReady) { return Map.of("enabled",true,"ready",false); }
+        if (!enabled()) { return Map.of("enabled",false,"ready",false,"asOf",clock.instant().toString()); }
+        try { return Map.of("enabled",true,"ready",indexes.ready(catalogs.snapshot(analytics.activeVersion())),"asOf",clock.instant().toString()); }
+        catch (RuntimeException notReady) { return Map.of("enabled",true,"ready",false,"asOf",clock.instant().toString()); }
     }
     public void prepareActive() { indexes.prepare(analytics.activeVersion()); }
     public void prepareRelease(String candidate,String current) {
