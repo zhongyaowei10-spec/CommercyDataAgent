@@ -1,0 +1,56 @@
+package com.commerce.dataagent.service.sql;
+
+import com.commerce.dataagent.domain.dto.sql.SqlCatalogSnapshot;
+import com.commerce.dataagent.domain.dto.sql.SqlRelation;
+import com.commerce.dataagent.mapper.SqlCatalogMapper;
+import java.util.*;
+import org.springframework.stereotype.Service;
+import tools.jackson.databind.json.JsonMapper;
+
+/** 精确表列与关联从已发布快照加载，向量结果不能增加授权范围。 */
+@Service
+public class SqlCatalogService {
+    private final SqlCatalogMapper mapper;
+    private final JsonMapper json=JsonMapper.builder().build();
+    public SqlCatalogService(SqlCatalogMapper mapper) { this.mapper=mapper; }
+    public SqlCatalogSnapshot snapshot(String release) {
+        Map<String,Object> binding=mapper.binding(release);
+        if (binding==null || !"SQL-1".equals(binding.get("query_contract_version"))) { throw new IllegalStateException("该规则版本未绑定兼容SQL目录。"); }
+        String version=(String)binding.get("version"); String schema=null;
+        Map<String,Set<String>> tables=new LinkedHashMap<>();
+        for (Map<String,Object> t:mapper.tables(version)) {
+            String next=(String)t.get("physical_schema");
+            if (schema!=null && !schema.equals(next)) { throw new IllegalStateException("目录跨库配置无效。"); }
+            schema=next; tables.put((String)t.get("physical_table"),new LinkedHashSet<>());
+        }
+        Map<String,Map<String,String>> types=new LinkedHashMap<>();
+        for (Map<String,Object> c:mapper.columns(version)) {
+            String table=(String)c.get("table_id"); String column=(String)c.get("physical_column");
+            if (!tables.containsKey(table)) { throw new IllegalStateException("目录字段引用缺失表。"); }
+            tables.get(table).add(column); types.computeIfAbsent(table,key->new LinkedHashMap<>()).put(column,(String)c.get("data_type"));
+        }
+        List<SqlRelation> relations=new ArrayList<>();
+        for (Map<String,Object> r:mapper.relations(version)) {
+            SqlRelation relation=new SqlRelation((String)r.get("source_table"),List.of(json.readValue(r.get("source_columns").toString(),String[].class)),
+                    (String)r.get("target_table"),List.of(json.readValue(r.get("target_columns").toString(),String[].class)),(String)r.get("cardinality"));
+            for (int i=0;i<relation.sourceColumns().size();i++) {
+                if (!tables.getOrDefault(relation.sourceTable(),Set.of()).contains(relation.sourceColumns().get(i))
+                        || !tables.getOrDefault(relation.targetTable(),Set.of()).contains(relation.targetColumns().get(i))) { throw new IllegalStateException("目录关联字段不存在。"); }
+            }
+            relations.add(relation);
+        }
+        if (tables.isEmpty() || schema==null) { throw new IllegalStateException("授权目录为空。"); }
+        return new SqlCatalogSnapshot(version,release,schema,tables,relations,types);
+    }
+
+    public void verifyPhysical(SqlCatalogSnapshot snapshot) {
+        Map<String,Map<String,String>> actual=new LinkedHashMap<>();
+        for (Map<String,Object> c:mapper.physical(snapshot.schema())) {
+            actual.computeIfAbsent((String)c.get("tableName"),key->new LinkedHashMap<>()).put((String)c.get("columnName"),(String)c.get("columnType"));
+        }
+        for (Map.Entry<String,Map<String,String>> expected:snapshot.types().entrySet()) {
+            if (!expected.getValue().equals(actual.get(expected.getKey()))) { throw new IllegalStateException("授权视图与目录不一致："+expected.getKey()); }
+        }
+    }
+    public List<Map<String,Object>> coverage() { return mapper.coverage(); }
+}
