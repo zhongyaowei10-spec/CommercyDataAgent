@@ -31,9 +31,9 @@ public class SqlPolicy {
             Statement statement=statements.get(0);
             if (!(statement instanceof Select select)) { throw fail("仅支持单条只读SELECT。"); }
             Check check=new Check(catalog,parameters);
-            check.select(select,null,new LinkedHashMap<>(),0);
+            Source output=check.select(select,null,new LinkedHashMap<>(),0);
             if (check.parameters!=parameters.size()) { throw fail("SQL绑定参数数量不一致。"); }
-            return new ValidatedSql(select.toString(),parameters,catalog.schema());
+            return new ValidatedSql(select.toString(),parameters,catalog.schema(),output.columns().keySet());
         } catch (IllegalArgumentException invalid) { throw invalid; }
         catch (Exception invalid) { throw fail("SQL语法无效或不受支持。"); }
     }

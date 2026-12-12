@@ -14,7 +14,7 @@ public class SaveTurnService {
         this.persistence = persistence; this.clock = clock;
     }
     public void apply(AgentRunState run) {
-        run.setDurationMs(Math.max(0, Duration.between(run.getStartedAt(), clock.instant()).toMillis()));
+        run.setDurationMs(com.commerce.dataagent.domain.rule.agent.AgentRunTiming.elapsedMillis(run,clock));
         persistence.save(run);
     }
 }

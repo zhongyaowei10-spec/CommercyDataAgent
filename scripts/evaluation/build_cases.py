@@ -139,6 +139,13 @@ def build_cases():
     ]
     for n, (questions, sql, route) in enumerate(multi, 1):
         turns = [dict(question=q, expected_route="CLARIFY" if n in (11, 12) and index == 0 else route) for index, q in enumerate(questions)]
+        first_queries = {1: paid(D9,D10), 2: paid(D9,D10,category=1), 3: paid(D9,D10,category=1),
+                         4: paid(WEEK,NOW), 5: paid(D9,D10,category=1), 6: paid(D9,D10),
+                         13: paid("2026-10-31 16:00:00","2026-11-01 16:00:00"),
+                         14: paid(D9,D10), 15: paid(D9,D10)}
+        for index, turn in enumerate(turns):
+            if turn["expected_route"] == "QUERY":
+                turn["reference_sql"] = first_queries.get(n,sql) if index == 0 else sql
         item = case(f"M{n:02}", questions[-1], sql, route, "catalog-change" if n == 12 else "core", turns=turns,
                     profile="history-read" if n == 14 else "release-race" if n == 15 else "normal")
         if n == 8:
@@ -188,6 +195,9 @@ def build_cases():
             else:
                 item["family"] = "non-query."+{"T15":"stock-history","J19":"ambiguous-name","M07":"missing-context","M09":"ambiguous-metric","M10":"ambiguous-denominator"}.get(item["case_id"],item["case_id"])
     for item in c:
+        for turn in item["turns"]:
+            if turn["expected_route"] == "QUERY" and "reference_sql" not in turn:
+                turn["reference_sql"] = item["reference_sql"]
         item["difficulty"] = "basic" if item["case_id"].startswith("B") else "advanced"
         item["required_tables_columns"] = {"tables": sorted(set(re.findall(r"(?:FROM|JOIN)\s+(\w+)",item["reference_sql"] or "",re.IGNORECASE))), "columns": sorted(set(re.findall(r"\b\w+\.\w+\b",item["reference_sql"] or "")))}
         if item["case_id"] == "J08": item["dataset_version"] = "coverage-v1"
@@ -196,9 +206,36 @@ def build_cases():
 
 
 def assign_splits(cases):
+    # 将所有轮次的相同结构连接成同一组，不能只按末轮分组。
+    parents=list(range(len(cases)))
+    def root(index):
+        while parents[index]!=index:
+            parents[index]=parents[parents[index]]
+            index=parents[index]
+        return index
+    owners={}
+    for index,case in enumerate(cases):
+        identities=[case["family"]]
+        for turn in case["turns"]:
+            if turn.get("reference_sql"):
+                shape=re.sub(r"'(?:''|[^'])*'","?",turn["reference_sql"].lower())
+                shape=re.sub(r"\b\d+\b","?",shape)
+                shape=re.sub(r"\bas\s+\w+\b","as output",shape)
+                identities.append("sql:"+re.sub(r"\s+"," ",shape))
+        for identity in identities:
+            if identity in owners:
+                parents[root(index)]=root(owners[identity])
+            else:
+                owners[identity]=index
+    components={}
+    for index,case in enumerate(cases):
+        components.setdefault(root(index),[]).append(case)
     groups = {}
-    for case in cases:
-        groups.setdefault(case["family"], []).append(case)
+    for component in components.values():
+        identity="family."+hashlib.sha256(",".join(c["case_id"] for c in component).encode()).hexdigest()[:12]
+        groups[identity]=component
+        for case in component:
+            case["family"]=identity
     keys = list(groups)
     random.Random(20261212).shuffle(keys)
     def mask(group):

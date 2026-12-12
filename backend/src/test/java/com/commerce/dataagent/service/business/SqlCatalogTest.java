@@ -59,6 +59,12 @@ class SqlCatalogTest {
     }
 
     @Test
+    void catalogTypeDriftFailsClosedBeforeExecution() {
+        jdbc.update("UPDATE schema_columns SET data_type='varchar(999)' WHERE version='S1' AND table_id='q_orders' AND physical_column='total_amount'");
+        assertThrows(IllegalStateException.class,()->catalog.verifyPhysical(catalog.snapshot("V1")));
+    }
+
+    @Test
     void catalogTablesAndColumnsHaveComments() {
         assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name IN ('schema_releases','schema_tables','schema_columns','schema_relations','schema_release_bindings','analytics_data_coverage') AND column_comment=''",Integer.class));
         assertEquals(6,jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('schema_releases','schema_tables','schema_columns','schema_relations','schema_release_bindings','analytics_data_coverage') AND table_comment<>''",Integer.class));

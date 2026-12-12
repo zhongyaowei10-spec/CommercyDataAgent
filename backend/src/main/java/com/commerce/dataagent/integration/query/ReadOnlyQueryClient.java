@@ -6,7 +6,9 @@ import java.nio.charset.StandardCharsets;
 import java.sql.*;
 import java.time.Instant;
 import java.util.*;
-import java.util.concurrent.Semaphore;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
@@ -19,6 +21,7 @@ public class ReadOnlyQueryClient {
     private final String username;
     private final String password;
     private final Semaphore permits=new Semaphore(4);
+    private final ScheduledExecutorService deadlines=Executors.newSingleThreadScheduledExecutor(task->{ Thread thread=new Thread(task,"sql-deadline");thread.setDaemon(true);return thread; });
     private final JsonMapper json=JsonMapper.builder().build();
 
     public ReadOnlyQueryClient(@Value("${commerce.sql.enabled:false}") boolean enabled,
@@ -30,14 +33,25 @@ public class ReadOnlyQueryClient {
     }
     public boolean available() { return enabled; }
 
-    public SqlResult execute(ValidatedSql query) {
+    public SqlResult execute(ValidatedSql query) { return execute(query,9000); }
+
+    public SqlResult execute(ValidatedSql query,long budgetMillis) {
+        if (budgetMillis<=0 || budgetMillis>45000) { throw new IllegalStateException("查询总预算无效或已耗尽。"); }
         if (!enabled) { throw new IllegalStateException("SQL问数尚未启用。"); }
         String database=url.split("\\?",2)[0]; database=database.substring(database.lastIndexOf('/')+1);
         if (!database.equals(query.schema())) { throw new IllegalStateException("查询连接与授权目录不一致。"); }
         if (!permits.tryAcquire()) { throw new IllegalStateException("SQL查询繁忙，请稍后重试。"); }
         long started=System.nanoTime(); Instant executed=Instant.now();
+        AtomicReference<Connection> active=new AtomicReference<>();AtomicBoolean expired=new AtomicBoolean();
+        ScheduledFuture<?> deadline=deadlines.schedule(()->{
+            expired.set(true);Connection connection=active.get();
+            if (connection!=null) { try { connection.abort(Runnable::run); } catch (SQLException ignored) { /* 调用线程仍会关闭该专用连接。 */ } }
+        },budgetMillis,TimeUnit.MILLISECONDS);
         String boundedUrl=url+(url.contains("?") ? "&" : "?")+"connectTimeout=3000&socketTimeout=6000&queryTimeoutKillsConnection=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true";
         try (Connection connection=DriverManager.getConnection(boundedUrl,username,password)) {
+            active.set(connection);
+            if (expired.get()) { throw new SQLTimeoutException("总预算已耗尽。"); }
+            verifyReadOnlyAccount(connection,query.schema());
             connection.setReadOnly(true); connection.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ); connection.setAutoCommit(false);
             try (Statement settings=connection.createStatement()) { settings.execute("SET SESSION MAX_EXECUTION_TIME=5000"); }
             try (PreparedStatement statement=connection.prepareStatement("SELECT * FROM ("+query.sql()+") AS bounded_query LIMIT 1001")) {
@@ -63,11 +77,36 @@ public class ReadOnlyQueryClient {
                         if (bytes>1024*1024) { truncated=true; break; }
                         rows.add(Collections.unmodifiableList(row));
                     }
+                    if (expired.get()) { throw new SQLTimeoutException("总预算已耗尽。"); }
                     return new SqlResult(List.copyOf(columns),List.copyOf(rows),truncated,executed,(System.nanoTime()-started)/1_000_000);
                 }
             }
         } catch (SQLException failure) { throw new IllegalStateException("SQL查询失败或超时。",failure); }
-        finally { permits.release(); }
+        finally { deadline.cancel(false);active.set(null);permits.release(); }
+    }
+
+    @jakarta.annotation.PreDestroy
+    public void close() { deadlines.shutdownNow(); }
+
+    private void verifyReadOnlyAccount(Connection connection,String schema) throws SQLException {
+        try (Statement statement=connection.createStatement()) {
+            statement.setQueryTimeout(2);
+            try (ResultSet roles=statement.executeQuery("SELECT CURRENT_ROLE()")) {
+                if (!roles.next() || !"NONE".equalsIgnoreCase(roles.getString(1))) { throw new IllegalStateException("查询账号不得继承未核验角色。"); }
+            }
+            try (ResultSet grants=statement.executeQuery("SHOW GRANTS FOR CURRENT_USER")) {
+                while (grants.next()) {
+                    String grant=grants.getString(1).replace("`","").toUpperCase(Locale.ROOT);
+                    if (grant.contains("WITH GRANT OPTION")) { throw new IllegalStateException("查询账号不能转授权。"); }
+                    if (grant.startsWith("GRANT USAGE ON *.* TO ")) { continue; }
+                    if (!grant.startsWith("GRANT SELECT ON ") || !grant.contains(" TO ")) { throw new IllegalStateException("查询账号含非只读权限。"); }
+                    String target=grant.substring("GRANT SELECT ON ".length(),grant.indexOf(" TO "));
+                    String[] parts=target.split("\\.");
+                    if (parts.length!=2 || !(parts[0].equalsIgnoreCase(schema) || parts[0].endsWith("_QUERY"))
+                            || !(parts[1].equals("*") || parts[1].startsWith("Q_"))) { throw new IllegalStateException("查询账号开放了业务视图之外的对象。"); }
+                }
+            }
+        }
     }
 
     private void bind(PreparedStatement statement,int index,Object value) throws SQLException {

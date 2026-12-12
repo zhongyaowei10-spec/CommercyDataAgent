@@ -48,7 +48,7 @@ import static org.mockito.Mockito.*;
 /** 只连接任务专用容器；显式启用，真实 MySQL 与 Milvus，模型为标注的测试替身。 */
 @SpringBootTest(classes = com.commerce.dataagent.CommerceApplication.class, properties = {
     "spring.datasource.url=jdbc:mysql://127.0.0.1:${COMMERCE_TEST_MYSQL_PORT:13309}/commerce?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true",
-    "spring.datasource.username=commerce", "spring.datasource.password=commerce-local",
+    "spring.datasource.username=commerce", "spring.datasource.password=${COMMERCE_TEST_MYSQL_PASSWORD:commerce-local}",
     "commerce.milvus.host=127.0.0.1", "commerce.milvus.port=${COMMERCE_TEST_MILVUS_PORT:19539}"
 })
 @ActiveProfiles({"demo", "knowledge-index-test", "agent-model-test"})

@@ -5,7 +5,6 @@ import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
-import org.apache.ibatis.annotations.Update;
 
 @Mapper
 public interface CatalogMapper {
@@ -22,9 +21,4 @@ public interface CatalogMapper {
     @Select(SKU_DETAILS + " WHERE s.id = #{id} AND s.status='ACTIVE' FOR UPDATE OF s")
     SkuPO lock(@Param("id") long id);
 
-    @Update("""
-            UPDATE skus SET reserved_quantity = reserved_quantity + #{quantity}
-            WHERE id = #{id} AND stock_quantity - reserved_quantity >= #{quantity}
-            """)
-    int reserve(@Param("id") long id, @Param("quantity") int quantity);
 }

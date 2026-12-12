@@ -49,7 +49,6 @@ class CheckoutServiceTest {
         RequestedItem higher = new RequestedItem(20, 1, BigDecimal.TEN);
         RequestedItem lower = new RequestedItem(10, 2, BigDecimal.TEN);
         when(catalog.lock(10)).thenReturn(new SkuPO(10, "LOW", "商品", 1, "分类", BigDecimal.TEN, 10));
-        when(catalog.reserve(10, 2)).thenReturn(1);
         when(catalog.lock(20)).thenReturn(null);
         CheckoutRequest request = new CheckoutRequest(Arrays.asList(higher, lower), address);
 

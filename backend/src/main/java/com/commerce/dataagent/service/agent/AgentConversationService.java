@@ -131,7 +131,7 @@ public class AgentConversationService {
             state.setSqlMode("SQL".equals(conversation.getMode()));
             state.setConversationId(id); state.setRunId(token); state.setOwnerId(owner);
             state.setOwnerName(AnalyticsPermissions.requireOperator()); state.setQuestion(question);
-            state.setStartedAt(clock.instant()); state.setTrial(trial); state.setReleaseVersion(version);
+            state.setStartedNanos(System.nanoTime()); state.setStartedAt(clock.instant()); state.setTrial(trial); state.setReleaseVersion(version);
             state.setConfirmed(json.readValue(conversation.getConfirmedJson(), AgentConditions.class));
             state.setPendingFields(new ArrayList<>(java.util.Arrays.asList(
                     json.readValue(conversation.getPendingJson(), String[].class))));

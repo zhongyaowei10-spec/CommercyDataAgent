@@ -3,6 +3,7 @@ import json
 from decimal import Decimal
 from pathlib import Path
 import unittest
+import re
 
 SPEC = importlib.util.spec_from_file_location("dataset", Path(__file__).with_name("generate.py"))
 dataset = importlib.util.module_from_spec(SPEC)
@@ -39,13 +40,23 @@ class DatasetTest(unittest.TestCase):
         self.assertEqual(100, len({c["case_id"] for c in cases}))
         self.assertEqual({"development": 60, "validation": 20, "holdout": 20}, {k: sum(c["split"] == k for c in cases) for k in ("development", "validation", "holdout")})
         families = {}
+        query_splits = {}
         for case in cases:
             self.assertTrue(case["turns"])
             self.assertTrue(case["expected_semantics"])
             families.setdefault(case["family"], set()).add(case["split"])
             if case["expected_route"] == "QUERY":
                 self.assertTrue(case["reference_sql"])
+            for turn in case["turns"]:
+                if turn["expected_route"] == "QUERY":
+                    self.assertTrue(turn.get("reference_sql"))
+                    shape=re.sub(r"'(?:''|[^'])*'","?",turn["reference_sql"].lower())
+                    shape=re.sub(r"\b\d+\b","?",shape)
+                    shape=re.sub(r"\bas\s+\w+\b","as output",shape)
+                    shape=re.sub(r"\s+"," ",shape)
+                    query_splits.setdefault(shape,set()).add(case["split"])
         self.assertTrue(all(len(s) == 1 for s in families.values()))
+        self.assertTrue(all(len(s) == 1 for s in query_splits.values()),"多轮中的中间查询也不得跨集合泄漏")
 
 
 if __name__ == "__main__":

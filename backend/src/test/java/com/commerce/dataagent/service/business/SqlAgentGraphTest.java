@@ -33,7 +33,9 @@ class SqlAgentGraphTest {
     @Autowired com.commerce.dataagent.service.sql.SqlIndexService indexes;
     @Autowired com.commerce.dataagent.service.agent.AgentConversationService conversations;
     @Autowired JdbcTemplate jdbc;
+    @Autowired com.commerce.dataagent.mapper.AnalyticsMapper analytics;
     private final java.util.List<Long> ids=new java.util.ArrayList<>();
+    private final java.util.List<String> versions=new java.util.ArrayList<>();
 
     @BeforeEach void setup() {
         login("admin","ADMIN");
@@ -56,8 +58,16 @@ class SqlAgentGraphTest {
     @org.junit.jupiter.api.AfterEach void cleanup() {
         for(Long id:ids) {
             jdbc.update("DELETE a FROM agent_sql_runs a JOIN agent_turns t ON a.turn_id=t.id WHERE t.conversation_id=?",id);
-            jdbc.update("DELETE FROM agent_turns WHERE conversation_id=?",id);
+            jdbc.update("DELETE FROM agent_turns WHERE conversation_id=? ORDER BY id DESC",id);
             jdbc.update("DELETE FROM agent_conversations WHERE id=?",id);
+        }
+        for(String version:versions) {
+            analytics.switchActive("V1");
+            jdbc.update("DELETE FROM schema_release_indexes WHERE rule_version=?",version);
+            jdbc.update("DELETE FROM schema_release_bindings WHERE release_version=?",version);
+            jdbc.update("DELETE FROM knowledge_release_entries WHERE release_version=?",version);
+            jdbc.update("DELETE FROM analytics_rules WHERE release_version=?",version);
+            jdbc.update("DELETE FROM analytics_releases WHERE version=?",version);
         }
         SecurityContextHolder.clearContext();
     }
@@ -69,17 +79,87 @@ class SqlAgentGraphTest {
         assertEquals("QUERY",turn.getStatus()); assertNotNull(turn.getSqlResult()); assertEquals("S1",turn.getSchemaVersion());
         assertEquals(7,turn.getPath().size()); assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM agent_sql_runs WHERE turn_id=?",Integer.class,turn.getId()));
         assertNotNull(conversations.detail(id).getTurns().getFirst().getSqlResult());
-        org.mockito.Mockito.verify(client,org.mockito.Mockito.times(1)).execute(org.mockito.ArgumentMatchers.any());
+        org.mockito.Mockito.verify(client,org.mockito.Mockito.times(1)).execute(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyLong());
     }
     @Test void maliciousCandidateNeverReachesDatabase() {
         com.commerce.dataagent.domain.dto.sql.SqlCandidate c=new com.commerce.dataagent.domain.dto.sql.SqlCandidate();c.setRoute("QUERY");c.setSql("DELETE FROM q_orders");
         org.mockito.Mockito.when(model.generate(org.mockito.ArgumentMatchers.any())).thenReturn(c);
         assertEquals("CLARIFY",ask(start(),"查询订单").getStatus());
-        org.mockito.Mockito.verify(client,org.mockito.Mockito.never()).execute(org.mockito.ArgumentMatchers.any());
+        org.mockito.Mockito.verify(client,org.mockito.Mockito.never()).execute(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyLong());
+    }
+    @Test void rejectsWrongPublishedMetricAndSpoofedPublishedAlias() {
+        com.commerce.dataagent.domain.dto.sql.SqlCandidate c=new com.commerce.dataagent.domain.dto.sql.SqlCandidate();
+        c.setRoute("QUERY");c.setSql("SELECT COALESCE(SUM(e.amount),0) AS value FROM q_order_events e WHERE e.event_type=? AND e.occurred_at>=? AND e.occurred_at<?");
+        c.setParameters(List.of("REFUND","2026-12-09 00:00:00","2026-12-10 00:00:00"));
+        com.commerce.dataagent.domain.dto.sql.SqlMetricCheck m=new com.commerce.dataagent.domain.dto.sql.SqlMetricCheck();
+        m.setColumn("value");m.setMetric("refundAmount");m.setStart(java.time.Instant.parse("2026-12-09T00:00:00Z"));m.setEnd(java.time.Instant.parse("2026-12-10T00:00:00Z"));c.setMetricChecks(List.of(m));
+        org.mockito.Mockito.when(model.generate(org.mockito.ArgumentMatchers.any())).thenReturn(c);
+        assertEquals("CLARIFY",ask(start(),"2026年12月9日实付金额").getStatus());
+        c.setSql("SELECT stock_quantity AS paidAmount FROM q_skus");c.setParameters(List.of());c.setMetricChecks(List.of());
+        assertEquals("CLARIFY",ask(start(),"当前库存").getStatus());
+        org.mockito.Mockito.verify(client,org.mockito.Mockito.never()).execute(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyLong());
     }
     @Test void ownershipIsCheckedBeforeModel() {
         long id=start(); login("operator-a","OPERATOR");
         assertThrows(org.springframework.security.access.AccessDeniedException.class,()->ask(id,"查询订单"));
+        org.mockito.Mockito.verifyNoInteractions(model);
+    }
+
+    @Test void paidOrderCountIsNotMisclassifiedAsPaidAmount() {
+        com.commerce.dataagent.domain.dto.sql.SqlCandidate c=new com.commerce.dataagent.domain.dto.sql.SqlCandidate();
+        c.setRoute("QUERY");c.setSql("SELECT COUNT(DISTINCT e.order_id) AS value FROM q_order_events e WHERE e.event_type=? AND e.occurred_at>=? AND e.occurred_at<?");
+        c.setParameters(List.of("PAYMENT","2026-12-09 00:00:00","2026-12-10 00:00:00"));
+        com.commerce.dataagent.domain.dto.sql.SqlMetricCheck m=new com.commerce.dataagent.domain.dto.sql.SqlMetricCheck();
+        m.setColumn("value");m.setMetric("paidOrders");m.setStart(java.time.Instant.parse("2026-12-09T00:00:00Z"));m.setEnd(java.time.Instant.parse("2026-12-10T00:00:00Z"));c.setMetricChecks(List.of(m));
+        org.mockito.Mockito.when(model.generate(org.mockito.ArgumentMatchers.any())).thenReturn(c);
+        com.commerce.dataagent.domain.vo.agent.AgentTurnVO turn=ask(start(),"2026年12月9日实付订单数");
+        assertEquals("QUERY",turn.getStatus());assertEquals("单",turn.getSqlResult().columns().getFirst().unit());
+    }
+
+    @Test void incompletePaymentHistoryDoesNotInventNewCustomerOrRepurchaseMetrics() {
+        com.commerce.dataagent.domain.dto.sql.SqlCandidate c=new com.commerce.dataagent.domain.dto.sql.SqlCandidate();
+        c.setRoute("QUERY");c.setSql("SELECT COUNT(*) AS value FROM q_customers");
+        org.mockito.Mockito.when(model.generate(org.mockito.ArgumentMatchers.any())).thenReturn(c);
+        assertEquals("MISSING_DATA",ask(start(),"本周新客和复购客户有多少").getStatus());
+        org.mockito.Mockito.verify(client,org.mockito.Mockito.never()).execute(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyLong());
+    }
+
+    @Test void explicitlyExcludedProfitDoesNotBlockNetReceipts() {
+        com.commerce.dataagent.domain.dto.sql.SqlCandidate c=new com.commerce.dataagent.domain.dto.sql.SqlCandidate();
+        c.setRoute("QUERY");c.setSql("SELECT SUM(CASE WHEN event_type=? THEN amount ELSE -amount END) AS netAmount FROM q_order_events");
+        c.setParameters(List.of("PAYMENT"));c.setCalculation("净收款为成功支付减成功退款");
+        org.mockito.Mockito.when(model.generate(org.mockito.ArgumentMatchers.any())).thenReturn(c);
+        assertEquals("QUERY",ask(start(),"2026年12月1日至当前净收款额是多少，不是利润。").getStatus());
+    }
+
+    @Test void releaseSwitchDuringGenerationKeepsThisTurnAndAdvancesNextTurn() {
+        String version="IT"+java.util.UUID.randomUUID();versions.add(version);
+        jdbc.update("INSERT INTO analytics_releases(version) VALUES(?)",version);
+        jdbc.update("INSERT INTO analytics_rules SELECT ?,metric_id,label,event_type,time_field,value_field,aggregation,operation,left_metric,right_metric,dataset,dimensions,sku_filter,category_filter FROM analytics_rules WHERE release_version='V1'",version);
+        jdbc.update("INSERT INTO knowledge_release_entries SELECT ?,entry_id,knowledge_type,title,body,target_id,expected_intent FROM knowledge_release_entries WHERE release_version='V1'",version);
+        jdbc.update("INSERT INTO schema_release_bindings VALUES(?,'S1')",version);indexes.prepare(version);
+        com.commerce.dataagent.domain.dto.sql.SqlCandidate c=new com.commerce.dataagent.domain.dto.sql.SqlCandidate();
+        c.setRoute("QUERY");c.setSql("SELECT id FROM q_orders ORDER BY id");
+        org.mockito.Mockito.when(model.generate(org.mockito.ArgumentMatchers.any())).thenAnswer(call->{analytics.switchActive(version);return c;});
+        long id=start();
+        assertEquals("V1",ask(id,"列出订单编号").getReleaseVersion());
+        com.commerce.dataagent.domain.vo.agent.AgentTurnVO next=ask(id,"再次列出订单编号");
+        assertEquals("QUERY",next.getStatus());assertEquals(version,next.getReleaseVersion());
+        assertEquals("V1",conversations.detail(id).getTurns().getFirst().getReleaseVersion());
+    }
+
+    @Test void modelFailureRetryAppendsOnceKeepsAsOfAndRechecksOwnership() {
+        com.commerce.dataagent.domain.dto.sql.SqlCandidate c=new com.commerce.dataagent.domain.dto.sql.SqlCandidate();
+        c.setRoute("QUERY");c.setSql("SELECT id FROM q_orders ORDER BY id");
+        org.mockito.Mockito.when(model.generate(org.mockito.ArgumentMatchers.any())).thenThrow(new IllegalStateException("test outage")).thenReturn(c);
+        long id=start();com.commerce.dataagent.domain.vo.agent.AgentTurnVO failed=ask(id,"列出订单编号");
+        assertEquals("RETRYABLE_FAILURE",failed.getStatus());
+        com.commerce.dataagent.domain.vo.agent.AgentTurnVO retry=conversations.retry(id,failed.getId());
+        assertEquals("QUERY",retry.getStatus());assertEquals(failed.getSqlAsOf(),retry.getSqlAsOf());
+        assertEquals(retry.getId(),conversations.retry(id,failed.getId()).getId());
+        assertEquals(2,conversations.detail(id).getTurns().size());
+        login("operator-b","OPERATOR");org.mockito.Mockito.clearInvocations(model);
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,()->conversations.retry(id,failed.getId()));
         org.mockito.Mockito.verifyNoInteractions(model);
     }
 }

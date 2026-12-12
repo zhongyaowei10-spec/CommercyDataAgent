@@ -37,6 +37,8 @@ $env:COMMERCE_EVAL_FILE=(Resolve-Path .superpowers/evaluation/golden-v1.json).Pa
 
 规模集使用新库名 `commerce_eval_coverage`，换用coverage生成文件；边界模块也分别选择新库名，避免相互叠加。
 
+批量核对核心、规模和全部边界模块时，将生成文件放在同一目录（核心为golden-v1.json、规模为coverage-v1.json，其余为模块名.json），设置 `COMMERCE_EVAL_MODULES_IT=true` 和 `COMMERCE_EVAL_DIRECTORY=<该目录绝对路径>`，运行 `-Dtest=EvaluationModulesTest`。此测试还会用窗口函数核对库存流水前后余额连续性。
+
 ## 参考查询检查与真实模型运行
 
 默认模式只运行人工参考SQL，不调用应用或模型：
@@ -46,6 +48,14 @@ python scripts/evaluation/run.py --schema commerce_eval_golden --split all --out
 ```
 
 报告中的REFERENCE_CHECKED仅表示参考SQL在该固定数据集可执行；不是Agent通过案例。拒绝、故障和多轮行为不能用参考SQL代替。
+
+所有模块装载后，可一次冻结全部参考结果（含每轮数值、真实 MySQL 列类型和已知业务单位）：
+
+```powershell
+python scripts/evaluation/check_references.py --output evaluation/reference-results.json
+```
+
+已提交的reference-results.json由独立参考SQL生成，包含数据摘要，不能加入向量索引。真实运行按每个查询轮次分别比对，前一轮错误不能被后一轮覆盖；列类型按等价类型族比较，已知单位须一致。其他复杂表达式的单位及业务语义还需人工审阅，不能仅凭数值相等证明语义等价。
 
 真实模型评测需要独立应用连接对应评测库及Milvus，启用 `evaluation` profile，并设置：
 

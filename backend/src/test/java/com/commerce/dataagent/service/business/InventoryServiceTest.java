@@ -70,6 +70,30 @@ class InventoryServiceTest {
     }
 
     @Test
+    void databaseRejectsSecondOpeningAndWrongMovementKindEvenWithNewKeys() {
+        org.springframework.dao.DataAccessException failure=assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update("INSERT INTO inventory_movements(sku_id,sequence_no,movement_type,stock_delta,reserved_delta,stock_before,stock_after,reserved_before,reserved_after,source_type,source_id,idempotency_key,actor_type,occurred_at) VALUES(1,100,'OPENING',20,0,0,20,0,0,'FIXTURE','duplicate','second-opening','SYSTEM',CURRENT_TIMESTAMP(6))"));
+        assertEquals(3819,((java.sql.SQLException)failure.getMostSpecificCause()).getErrorCode());
+    }
+    @Test
+    void databaseRejectsReserveThatActuallyChangesStock() {
+        org.springframework.dao.DataAccessException failure=assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update("INSERT INTO inventory_movements(sku_id,sequence_no,movement_type,stock_delta,reserved_delta,stock_before,stock_after,reserved_before,reserved_after,order_id,source_type,source_id,idempotency_key,actor_type,occurred_at) VALUES(1,100,'RESERVE',10,0,20,30,0,0,1,'FIXTURE','bad','wrong-kind','SYSTEM',CURRENT_TIMESTAMP(6))"));
+        assertEquals(3819,((java.sql.SQLException)failure.getMostSpecificCause()).getErrorCode());
+    }
+
+    @Test
+    void inactiveCategoryAllowsExistingProductMaintenanceButNotNewSku() {
+        jdbc.update("UPDATE categories SET active=FALSE WHERE id=1");
+        com.commerce.dataagent.domain.dto.business.CatalogRequest product=new com.commerce.dataagent.domain.dto.business.CatalogRequest();
+        product.setName("停用目录维护");product.setCategoryId(1L);product.setStatus("INACTIVE");
+        assertDoesNotThrow(()->catalog.saveProduct(1L,product));
+        // 使用另一项仍启用商品，确保阻止原因来自分类而非商品状态。
+        jdbc.update("UPDATE products SET status='ACTIVE' WHERE id=1");
+        com.commerce.dataagent.domain.dto.business.CatalogRequest sku=new com.commerce.dataagent.domain.dto.business.CatalogRequest();
+        sku.setCode("INACTIVE-CAT-SKU");sku.setName("测试规格");sku.setProductId(1L);sku.setUnitPrice(java.math.BigDecimal.ONE);
+        assertThrows(OrderFailure.class,()->catalog.saveSku(null,sku));
+    }
+
+    @Test
     void preventsCustomerAdjustment() {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
                 "customer-a", "", List.of(new SimpleGrantedAuthority("ROLE_CUSTOMER"))));

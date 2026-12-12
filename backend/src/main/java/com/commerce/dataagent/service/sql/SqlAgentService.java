@@ -57,8 +57,19 @@ public class SqlAgentService {
             if (!enabled()) { throw new IllegalStateException("SQL模式未启用。"); }
             SqlCatalogSnapshot full=catalogs.snapshot(run.getReleaseVersion()); run.setSchemaVersion(full.version());
             catalogs.verifyPhysical(full);
-            if (run.getQuestion().contains("转化率") || run.getQuestion().contains("利润")) {
+            String requestedFacts=run.getQuestion().replaceAll("(?:不是|并非|不算|无需(?:计算)?|不需要(?:计算)?|不计算|不查(?:询)?)(?:经营)?利润","")
+                .replaceAll("利润(?:不查|不计算|无需计算)","");
+            if (requestedFacts.contains("转化率") || requestedFacts.contains("利润")) {
                 run.setRoute(RouteDecision.MISSING_DATA);run.setMessage("缺少访问/会话数据或成本数据，无法计算该指标。");return;
+            }
+            if (run.getQuestion().matches(".*(新客|老客|新老客|复购|首次购买).*")) {
+                boolean complete=false;
+                for (Map<String,Object> coverage:catalogs.coverage()) {
+                    if ("PAYMENT_HISTORY".equals(coverage.get("domain_code")) && Boolean.TRUE.equals(coverage.get("history_complete"))) { complete=true; }
+                }
+                if (!complete) {
+                    run.setRoute(RouteDecision.MISSING_DATA);run.setMessage("购买历史完整性未知，无法可靠识别新老客或复购客户。");return;
+                }
             }
             List<KnowledgeEntry> found=indexes.recall(full,run.getQuestion());
             Set<String> selected=seedTables(run.getQuestion());
@@ -92,7 +103,7 @@ public class SqlAgentService {
     public void parse(AgentRunState run) {
         if (run.getRoute()!=null || run.getFailureCode()!=null) { return; }
         try {
-            int remaining=45-(int)Duration.between(run.getStartedAt(),clock.instant()).toSeconds();
+            int remaining=45-(int)com.commerce.dataagent.domain.rule.agent.AgentRunTiming.elapsedMillis(run,clock)/1000;
             if (remaining<=5) { throw new IllegalStateException("本轮预算已耗尽。"); }
             Map<String,Object> context=new LinkedHashMap<>();context.put("dashboard",run.getConfirmed());
             List<Map<String,Object>> previous=new ArrayList<>();
@@ -146,25 +157,76 @@ public class SqlAgentService {
     private void validateMetrics(AgentRunState run) {
         SqlCandidate candidate=run.getSqlCandidate();
         if (candidate.getMetricChecks()==null) { throw new IllegalArgumentException("指标声明缺失。"); }
-        if (!candidate.getMetricChecks().isEmpty()) {
-            for (SqlMetricCheck check:candidate.getMetricChecks()) {
-                if (check.getEnd()==null || check.getEnd().isAfter(run.getSqlAsOf())) { throw new IllegalArgumentException("指标区间不能超出本轮统计截止时点。"); }
+        Set<String> expected=new LinkedHashSet<>();
+        String[][] builtInTerms={{"实付订单数","paidOrders"},{"支付订单数","paidOrders"},{"付款订单数","paidOrders"},
+            {"实付金额","paidAmount"},{"付款金额","paidAmount"},{"退款金额","refundAmount"},{"销量","quantity"},{"实付","paidAmount"}};
+        Map<String,Set<String>> aliases=new LinkedHashMap<>();
+        for (String[] term:builtInTerms) { aliases.computeIfAbsent(term[0],key->new LinkedHashSet<>()).add(term[1]); }
+        Set<String> published=new LinkedHashSet<>();
+        for (com.commerce.dataagent.domain.entity.AnalyticsRule rule:analytics.rules(run.getReleaseVersion())) {
+            published.add(rule.getMetricId());
+            for (String output:run.getValidatedSql().outputs()) { if (output.equalsIgnoreCase(rule.getMetricId())) { expected.add(rule.getMetricId()); } }
+        }
+        for (KnowledgeEntry entry:knowledge.releaseEntries(run.getReleaseVersion())) {
+            if ("BUSINESS_ALIAS".equals(entry.getKnowledgeType()) && run.getQuestion().contains(entry.getTitle()) && published.contains(entry.getTargetId())) {
+                aliases.computeIfAbsent(entry.getTitle(),key->new LinkedHashSet<>()).add(entry.getTargetId());
             }
-            metrics.validate(candidate,analytics.rules(run.getReleaseVersion()));return;
         }
-        for (String term:List.of("实付","付款金额","退款金额","支付订单数","销量")) {
-            if (run.getQuestion().contains(term)) { throw new IllegalArgumentException("已发布指标必须声明并校验计算条件。"); }
+        // 术语和同版别名统一按最长匹配，避免“实付订单数”又命中短别名“实付”。
+        List<String> titles=new ArrayList<>(aliases.keySet());titles.sort(Comparator.comparingInt(String::length).reversed());
+        String remainingQuestion=run.getQuestion();
+        for (String title:titles) {
+            if (!title.isBlank() && remainingQuestion.contains(title)) {
+                Set<String> targets=aliases.get(title);
+                if (targets.size()>1) { throw new IllegalArgumentException("业务别名存在歧义。"); }
+                expected.addAll(targets);remainingQuestion=remainingQuestion.replace(title,"");
+            }
         }
+        Set<String> declared=new LinkedHashSet<>();
+        for (SqlMetricCheck check:candidate.getMetricChecks()) {
+            if (check.getEnd()==null || check.getEnd().isAfter(run.getSqlAsOf())) { throw new IllegalArgumentException("指标区间不能超出统计截止时点。"); }
+            declared.add(check.getMetric());
+        }
+        if (!declared.containsAll(expected)) { throw new IllegalArgumentException("SQL指标与提问或已发布别名不一致。"); }
+        if (!declared.isEmpty()) { metrics.validate(candidate,analytics.rules(run.getReleaseVersion())); }
     }
 
     public void execute(AgentRunState run) {
         try {
             if (!AnalyticsPermissions.requireOperator().equals(run.getOwnerName())) { throw new org.springframework.security.access.AccessDeniedException("会话身份已变化。"); }
-            if (Duration.between(run.getStartedAt(),clock.instant()).toSeconds()>=40) { throw new IllegalStateException("本轮预算已耗尽。"); }
+            if (com.commerce.dataagent.domain.rule.agent.AgentRunTiming.elapsedMillis(run,clock)/1000>=40) { throw new IllegalStateException("本轮预算已耗尽。"); }
             catalogs.verifyPhysical(run.getSqlCatalog());
-            run.setSqlResult(client.execute(run.getValidatedSql()));
+            SqlResult result=client.execute(run.getValidatedSql(),45000-com.commerce.dataagent.domain.rule.agent.AgentRunTiming.elapsedMillis(run,clock));
+            run.setSqlResult(withUnits(result,run.getSqlCandidate()));
         } catch (org.springframework.security.access.AccessDeniedException denied) { throw denied; }
         catch (RuntimeException unavailable) { failure(run,"QUERY_UNAVAILABLE","SQL查询失败或超时，请显式重试。"); }
+    }
+
+    private SqlResult withUnits(SqlResult result,SqlCandidate candidate) {
+        Map<String,String> units=new LinkedHashMap<>();
+        if (candidate.getColumns()!=null) {
+            for (SqlColumn column:candidate.getColumns()) {
+                if (column!=null && column.name()!=null && column.unit()!=null
+                        && Set.of("CNY","元","单","件","人","%","比例","小时","分钟","秒","天").contains(column.unit())) {
+                    units.put(column.name().toLowerCase(Locale.ROOT),column.unit());
+                }
+            }
+        }
+        // 已证明的发布指标覆盖模型单位；类型始终使用 JDBC 的真实元数据。
+        for (SqlMetricCheck check:candidate.getMetricChecks()) {
+            String unit=switch (check.getMetric()) {
+                case "paidAmount","refundAmount" -> "CNY";
+                case "paidOrders" -> "单";
+                case "quantity" -> "件";
+                default -> null;
+            };
+            if (unit!=null) { units.put(check.getColumn().toLowerCase(Locale.ROOT),unit); }
+        }
+        List<SqlColumn> columns=new ArrayList<>();
+        for (SqlColumn column:result.columns()) {
+            columns.add(new SqlColumn(column.name(),column.type(),units.get(column.name().toLowerCase(Locale.ROOT))));
+        }
+        return new SqlResult(List.copyOf(columns),result.rows(),result.truncated(),result.executedAt(),result.durationMs());
     }
 
     public void compose(AgentRunState run) {
@@ -183,7 +245,7 @@ public class SqlAgentService {
         if (question.matches(".*(品类|分类).*")) { result.addAll(List.of("q_categories","q_order_items")); }
         if (question.matches(".*(客户|新客|老客|复购).*")) { result.addAll(List.of("q_customers","q_orders","q_order_events")); }
         if (question.matches(".*(退款|售后).*")) { result.addAll(List.of("q_order_refunds","q_refund_attempts","q_order_events","q_orders","q_order_items")); }
-        if (question.matches(".*(支付|实付|销量|付款|成交).*")) { result.addAll(List.of("q_order_events","q_orders","q_order_items")); }
+        if (question.matches(".*(支付|实付|销量|付款|成交|净收款|客单价).*")) { result.addAll(List.of("q_order_events","q_orders","q_order_items")); }
         if (question.matches(".*(支付|付款).*失败.*") || question.contains("支付尝试")) { result.add("q_payment_attempts"); }
         if (question.matches(".*(发货|收货|履约).*")) { result.addAll(List.of("q_order_shipments","q_orders","q_order_status_history")); }
         if (question.contains("订单")) { result.add("q_orders"); }

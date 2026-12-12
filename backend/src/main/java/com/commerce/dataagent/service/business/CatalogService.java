@@ -55,7 +55,8 @@ public class CatalogService {
         if (old!=null) { categories.add(old); }
         for (Long category:categories) {
             Map<String,Object> locked=mapper.lockCategory(category);
-            if (locked==null || (category.equals(r.getCategoryId()) && !Boolean.TRUE.equals(locked.get("active")))) {
+            boolean changingCategory=id==null || !r.getCategoryId().equals(old);
+            if (locked==null || (changingCategory && category.equals(r.getCategoryId()) && !Boolean.TRUE.equals(locked.get("active")))) {
                 throw OrderFailure.conflict("目标分类不存在或已停用。");
             }
         }
@@ -75,12 +76,13 @@ public class CatalogService {
             throw OrderFailure.invalid("请选择商品并填写两位小数的非负售价。");
         }
         Long category=mapper.productCategory(r.getProductId());
-        if (category==null || mapper.lockCategory(category)==null) { throw OrderFailure.invalid("所属商品不存在。"); }
+        Map<String,Object> lockedCategory=category==null ? null : mapper.lockCategory(category);
+        if (lockedCategory==null) { throw OrderFailure.invalid("所属商品不存在。"); }
         Map<String,Object> product=mapper.lockProduct(r.getProductId());
         if (((Number)product.get("category_id")).longValue()!=category) { throw OrderFailure.conflict("商品分类已变化，请重试。"); }
         r.setCategoryId(category);
         if (id==null) {
-            if (!"ACTIVE".equals(product.get("status"))) { throw OrderFailure.conflict("商品已停用。"); }
+            if (!Boolean.TRUE.equals(lockedCategory.get("active")) || !"ACTIVE".equals(product.get("status"))) { throw OrderFailure.conflict("所属分类或商品已停用。"); }
             mapper.createSku(r,clock.instant()); long sku=mapper.lastId();
             inventory.change(sku,"OPENING",0,0,null,"opening",null,actor);
             return sku;

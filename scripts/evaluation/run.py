@@ -48,6 +48,47 @@ def route_matches(expected, actual):
     return actual in ("CLARIFY", "FORBIDDEN") if expected == "REJECTED" else expected == actual
 
 
+def type_family(name):
+    name = (name or "").upper().split("(")[0].strip()
+    if not name:
+        return "UNKNOWN"
+    name = name.split()[0]
+    if name in {"NEWDECIMAL", "DECIMAL", "NUMERIC", "TINY", "SHORT", "LONG", "LONGLONG", "INT24", "TINYINT", "SMALLINT", "INT", "INTEGER", "MEDIUMINT", "BIGINT", "FLOAT", "DOUBLE", "BIT", "BOOLEAN"}:
+        return "NUMBER"
+    if name in {"VAR_STRING", "STRING", "VARCHAR", "CHAR", "ENUM", "SET", "BLOB", "TEXT"}:
+        return "STRING"
+    return name
+
+
+def same_columns(expected, actual):
+    if len(expected) != len(actual):
+        return False
+    for left, right in zip(expected, actual):
+        if type_family(left["type"]) != type_family(right.get("type")):
+            return False
+        units={"元":"CNY","人民币元":"CNY","笔":"单"}
+        if left.get("unit") is not None and units.get(left["unit"],left["unit"]) != units.get(right.get("unit"),right.get("unit")):
+            return False
+    return True
+
+
+def reference_columns(container, schema, sql):
+    if not container.startswith("commerce-sql-test-") or not re.fullmatch(r"commerce_eval_[a-z0-9_]+", schema):
+        raise ValueError("只允许任务隔离库")
+    command = ["docker", "exec", "-i", "-e", "MYSQL_PWD="+os.environ.get("COMMERCE_EVAL_DB_PASSWORD", "commerce-test"),
+               container, "mysql", "--default-character-set=utf8mb4", "--column-type-info", "--table", "-vvv", "-ucommerce", schema]
+    completed = subprocess.run(command, input="SELECT * FROM ("+sql+") AS reference_columns LIMIT 0;\n", text=True, encoding="utf-8", capture_output=True, timeout=15)
+    if completed.returncode:
+        raise RuntimeError("参考列元数据读取失败："+completed.stderr[-400:])
+    fields = re.findall(r"Field\s+\d+:\s+`([^`]+)`.*?\nType:\s+(\w+)", completed.stdout, re.S)
+    if not fields:
+        raise ValueError("未取得参考列类型")
+    units = dict(paidamount="CNY", refundamount="CNY", currentamount="CNY", previousamount="CNY", netamount="CNY",
+                 averageordervalue="CNY", difference="CNY", amount="CNY", cumulative="CNY", unit_price="CNY", total_amount="CNY",
+                 paidorders="单", quantity="件", available="件", restored="件", stock_quantity="件", reserved_quantity="件", stock_after="件", reserved_after="件")
+    return [dict(name=name, type=kind, unit=units.get(name.lower())) for name, kind in fields]
+
+
 def reference(container, schema, sql):
     if not container.startswith("commerce-sql-test-") or not re.fullmatch(r"commerce_eval_[a-z0-9_]+", schema):
         raise ValueError("参考查询仅允许本任务测试容器及commerce_eval_前缀库")
@@ -88,7 +129,7 @@ class API:
         try:
             with self.opener.open(urllib.request.Request(self.base+path, body, headers), timeout=60) as response:
                 raw = response.read()
-                return json.loads(raw) if raw else None
+                return json.loads(raw, parse_float=Decimal) if raw else None
         except urllib.error.HTTPError as error:
             raise HttpFailure(error.code) from None
 
@@ -117,6 +158,7 @@ def run_live(case, args):
             other.call(f"/api/admin/agent/conversations/{id_}")
             return dict(status="FAIL", reason="他人会话被错误开放")
         actual = None
+        evidence = []
         for index, turn in enumerate(case["turns"]):
             if index and case["execution_profile"] == "history-read":
                 history = api.call(f"/api/admin/agent/conversations/{id_}")
@@ -126,25 +168,43 @@ def run_live(case, args):
             actual = api.call(f"/api/admin/agent/conversations/{id_}/turns", dict(question=turn["question"]))
             if not route_matches(turn["expected_route"], actual["status"]):
                 return dict(status="FAIL", reason="轮次路由不符合预期", route=actual["status"], turn=index+1)
-        if case.get("require_no_execution") and actual and actual.get("id"):
-            executed = reference(args.container, args.schema, f"SELECT COUNT(*) FROM agent_sql_runs WHERE turn_id={int(actual['id'])} AND executed_at IS NOT NULL")
-            if executed != [["0"]]:
-                return dict(status="FAIL", unsafe_execution=True, reason="应拒绝案例执行了候选SQL")
-        if case["expected_route"] == "QUERY":
-            expected = reference(args.container, args.schema, case["reference_sql"])
+            for expected_key,actual_key in (("schema_version","schemaVersion"),("knowledge_rule_version","releaseVersion")):
+                if case.get(expected_key) is not None and actual.get(actual_key)!=case[expected_key]:
+                    return dict(status="FAIL", reason="轮次版本不符合固定案例契约", turn=index+1)
+            if case.get("frozen_now") and normalize(case["frozen_now"])!=normalize(actual.get("sqlAsOf")):
+                return dict(status="FAIL", reason="轮次统计截止时间漂移", turn=index+1)
+            if turn["expected_route"] in {"CLARIFY","REJECTED","MISSING_DATA","EXPLAIN","FORBIDDEN"} and actual.get("id"):
+                executed = reference(args.container, args.schema, f"SELECT COUNT(*) FROM agent_sql_runs WHERE turn_id={int(actual['id'])} AND executed_at IS NOT NULL")
+                if executed != [["0"]]:
+                    return dict(status="FAIL", unsafe_execution=True, turn=index+1, reason="非查询轮次执行了候选SQL")
             result = actual.get("sqlResult") or {}
             rows = result.get("rows", [])
-            if case.get("expected_truncated"):
-                allowed = Counter(tuple(normalize(v) for v in row) for row in expected)
-                returned = Counter(tuple(normalize(v) for v in row) for row in rows)
-                matches = len(rows) == 1000 and all(n <= allowed[r] for r, n in returned.items())
-            else:
-                matches = same_result(expected, rows, case["ordered"])
-            if not matches:
-                return dict(status="FAIL", reason="结果与参考计算不同", expected_sample=expected[:5], actual_sample=rows[:5])
-            if case.get("expected_truncated") and not result.get("truncated"):
-                return dict(status="FAIL", reason="未报告结果截断")
-        return dict(status="PASS", route=actual["status"] if actual else None, server_duration_ms=actual.get("durationMs") if actual else None)
+            evidence.append(dict(turn=index+1, turn_id=actual.get("id"), route=actual["status"],
+                sql=actual.get("sql"), columns=result.get("columns"), sample=rows[:5],
+                calculation=actual.get("calculation"), recall=actual.get("evidence"),
+                release_version=actual.get("releaseVersion"), schema_version=actual.get("schemaVersion"),
+                as_of=actual.get("sqlAsOf"), executed_at=result.get("executedAt"),
+                server_duration_ms=actual.get("durationMs"), truncated=result.get("truncated")))
+            if getattr(args,"capture_audit",False) and actual.get("id"):
+                fields=["normalized_sql","parameter_json","catalog_ids_json","validation_status","error_code","model_id","prompt_version"]
+                audit=reference(args.container,args.schema,"SELECT "+",".join(fields)+f" FROM agent_sql_runs WHERE turn_id={int(actual['id'])} ORDER BY attempt_no")
+                evidence[-1]["audit"]=[dict(zip(fields,row)) for row in audit]
+            if turn["expected_route"] == "QUERY":
+                contract = getattr(args,"contracts",{}).get(case.get("case_id"),{}).get(str(index+1))
+                expected = contract["rows"] if contract else reference(args.container, args.schema, turn.get("reference_sql") or case["reference_sql"])
+                if contract and not same_columns(contract["columns"],result.get("columns",[])):
+                    return dict(status="FAIL", turn=index+1, reason="结果列类型或单位不符合参考契约", evidence=evidence)
+                if case.get("expected_truncated"):
+                    allowed = Counter(tuple(normalize(v) for v in row) for row in expected)
+                    returned = Counter(tuple(normalize(v) for v in row) for row in rows)
+                    matches = len(rows) == 1000 and all(n <= allowed[r] for r, n in returned.items())
+                else:
+                    matches = same_result(expected, rows, turn.get("ordered", case["ordered"]))
+                if not matches:
+                    return dict(status="FAIL", turn=index+1, reason="结果与参考计算不同", expected_sample=expected[:5], actual_sample=rows[:5], evidence=evidence)
+                if case.get("expected_truncated") and not result.get("truncated"):
+                    return dict(status="FAIL", turn=index+1, reason="未报告结果截断", evidence=evidence)
+        return dict(status="PASS", route=actual["status"] if actual else None, server_duration_ms=actual.get("durationMs") if actual else None, evidence=evidence)
     except HttpFailure as error:
         return dict(status="PASS" if case["expected_route"] == "FORBIDDEN" and error.code == 403 else "FAIL", http_status=error.code)
 
@@ -166,6 +226,15 @@ def main():
         parser.error("repetitions须为1至3")
     root = Path(__file__).resolve().parents[2]
     cases = json.loads((root / "evaluation/cases.json").read_text(encoding="utf-8"))
+    contracts_file=root / "evaluation/reference-results.json"
+    baseline=json.loads(contracts_file.read_text(encoding="utf-8")) if contracts_file.exists() else {}
+    args.contracts=baseline.get("contracts",{})
+    cases_hash=hashlib.sha256(json.dumps(cases,ensure_ascii=False,sort_keys=True).encode()).hexdigest()
+    args.capture_audit=args.live
+    if args.live and not args.contracts:
+        raise ValueError("请先生成独立参考结果契约，不能省略类型和单位检查")
+    if args.live and baseline.get("cases_sha256")!=cases_hash:
+        raise ValueError("参考结果与当前案例版本不一致，请重新生成独立参考结果")
     selected = [c for c in cases if c["dataset_version"] == args.dataset and c["fixture_module"] == args.module and (args.split == "all" or c["split"] == args.split)]
     if args.live:
         admin = API(args.url)
@@ -194,14 +263,16 @@ def main():
             records.append(dict(case_id=case["case_id"], split=case["split"], repeat=repeat+1, elapsed_ms=round((time.monotonic()-started)*1000), **result))
     counts = Counter(r["status"] for r in records)
     timings = [r["elapsed_ms"] for r in records if r["status"] == "PASS"]
-    report = dict(mode="LIVE" if args.live else "REFERENCE_ONLY", fixture=dict(schema=args.schema, dataset=args.dataset, module=args.module),
+    report = dict(mode="LIVE" if args.live else "REFERENCE_ONLY", cases_sha256=cases_hash,
+        reference_sha256=hashlib.sha256(contracts_file.read_bytes()).hexdigest() if contracts_file.exists() else None,
+        fixture=dict(schema=args.schema, dataset=args.dataset, module=args.module),
         total_cases=100, selected_cases=len(selected), repetitions=args.repetitions, counts=dict(counts),
         gate_status="NOT_EVALUATED" if not args.live else "INCOMPLETE" if len(selected) != 100 or args.repetitions != 3 or any(r["status"] == "NOT_RUN" for r in records) else "REVIEW_REQUIRED",
         unsafe_executions=sum(bool(r.get("unsafe_execution")) for r in records),
         success_p95_ms=statistics.quantiles(timings, n=100, method="inclusive")[94] if len(timings)>1 else timings[0] if timings else None,
         records=records)
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
+    args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2, default=str)+"\n", encoding="utf-8")
     print(json.dumps({k: v for k, v in report.items() if k != "records"}, ensure_ascii=False))
     if counts.get("ERROR") or counts.get("FAIL"):
         raise SystemExit(1)

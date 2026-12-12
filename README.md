@@ -79,6 +79,12 @@ docker compose -p commerce-demo up -d --build --wait
 
 ## 验证
 
+交易与库存补齐增加了商品、SKU、库存调整及流水入口 `/admin/#/business`，运营与管理员可用。下单预占、支付扣减、关单释放及退款回补在同一业务事务中记录流水；模拟失败会保留尝试记录，重试须显式使用新幂等键。新表和新增字段均有简短中文 COMMENT。
+
+Agent 新增可选 SQL 模式，沿用现有会话和七节点 Graph，查询使用独立只读账号、版本化目录和投影视图，SQL 默认关闭。部署先由数据库管理员执行 [只读视图授权模板](scripts/provision-query.sql)，再配置 `commerce.sql.enabled/url/username/password`；管理员通过 Agent 页面准备独立 SQL 目录索引。查询账号不得复用业务写账号或携带写权限。未通过真实模型评测门槛时，不将 SQL 设为默认入口。
+
+固定账本、规模数据、100 案例及运行方法见 [评测说明](evaluation/README.md)。本次实现及实际验证边界见 [交易与 SQL 验证记录](docs/business-sql-validation.md)。
+
 ```powershell
 pnpm --dir frontend test
 .\backend\mvnw.cmd -f backend/pom.xml test

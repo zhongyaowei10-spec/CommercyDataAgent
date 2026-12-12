@@ -7,6 +7,7 @@ import lombok.Setter;
 @Getter
 @Setter
 public class AgentRunState {
+    private long startedNanos;
     private boolean sqlMode;
     private java.time.Instant sqlAsOf;
     private String schemaVersion;
