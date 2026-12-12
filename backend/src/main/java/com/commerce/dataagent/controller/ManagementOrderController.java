@@ -52,8 +52,8 @@ class ManagementOrderController {
     }
 
     @PostMapping("/{orderNumber}/refund")
-    OrderDetailVO refund(@PathVariable String orderNumber) {
-        fulfillment.refund(orderNumber);
+    OrderDetailVO refund(@PathVariable String orderNumber,@org.springframework.web.bind.annotation.RequestHeader(value="Idempotency-Key",required=false) String key) {
+        fulfillment.refund(orderNumber,key);
         return queries.managed(orderNumber);
     }
 }

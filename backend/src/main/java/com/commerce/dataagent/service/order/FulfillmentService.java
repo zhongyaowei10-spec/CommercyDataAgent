@@ -29,14 +29,15 @@ public class FulfillmentService {
     private final com.commerce.dataagent.service.business.InventoryService inventory;
     private final OrderHistoryService history;
     private final java.time.Clock clock;
+    private final PaymentAttemptService payments;
 
     FulfillmentService(CustomerOrderMapper customerOrderMapper, FulfillmentMapper fulfillmentMapper,
-                       OrderLifecycleMapper orderLifecycleMapper, OrderLifecycleService orderLifecycleService, com.commerce.dataagent.service.business.InventoryService inventory, OrderHistoryService history, java.time.Clock clock) {
+                       OrderLifecycleMapper orderLifecycleMapper, OrderLifecycleService orderLifecycleService, com.commerce.dataagent.service.business.InventoryService inventory, OrderHistoryService history, java.time.Clock clock, PaymentAttemptService payments) {
         this.customerOrderMapper = customerOrderMapper;
         this.fulfillmentMapper = fulfillmentMapper;
         this.orderLifecycleMapper = orderLifecycleMapper;
         this.orderLifecycleService = orderLifecycleService;
-        this.inventory=inventory; this.history=history; this.clock=clock;
+        this.inventory=inventory; this.history=history; this.clock=clock; this.payments=payments;
     }
 
     @Transactional
@@ -104,20 +105,10 @@ public class FulfillmentService {
         history.transition(order,nextOrderStatus,request.approved() ? "REFUND_APPROVED" : "REFUND_REJECTED",operatorUsername);
     }
 
-    @Transactional
-    public void refund(String orderNumber) {
-        Order order = lockManaged(orderNumber);
-        if (orderLifecycleMapper.hasEvent(order.id(), OrderEventType.REFUND)) {
-            return;
-        }
-        requireStatus(order, OrderStatus.REFUND_APPROVED, "退款须先由运营审核批准。");
-        int completedRows = fulfillmentMapper.completeRefund(order.id());
-        requireUpdated(completedRows, "Could not complete refund request");
-        for (OrderItemPO orderItem : customerOrderMapper.items(order.id())) {
-            inventory.change(orderItem.skuId(),"REFUND_RESTORE",orderItem.quantity(),0,order.id(),"refund-"+order.id(),null,null);
-        }
-        orderLifecycleMapper.addEvent(order.id(), OrderEventType.REFUND, order.totalAmount());
-        history.transition(order,OrderStatus.REFUNDED,null,null);
+    public void refund(String number) { refund(number,null); }
+
+    public void refund(String number,String key) {
+        if (!payments.refund(number,key)) { throw OrderFailure.conflict("模拟退款失败，仍暂停发货，请显式重试。"); }
     }
 
     private Order lockManaged(String orderNumber) {

@@ -32,7 +32,12 @@ import static org.junit.jupiter.api.Assertions.*;
 class CommerceLifecycleTest {
     @org.springframework.test.context.bean.override.mockito.MockitoBean(name="knowledgeMilvusClient")
     io.milvus.client.MilvusServiceClient milvus;
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    com.commerce.dataagent.integration.payment.SimulatedFundsGateway funds;
     @Autowired CheckoutService checkout;
+    @Autowired PaymentAttemptService attempts;
+
+    @BeforeEach void successfulFunds() { org.mockito.Mockito.when(funds.succeeds(org.mockito.ArgumentMatchers.anyString())).thenReturn(true); }
     @Autowired OrderLifecycleService lifecycle;
     @Autowired FulfillmentService fulfillment;
     @Autowired JdbcTemplate jdbc;
@@ -41,6 +46,36 @@ class CommerceLifecycleTest {
         return checkout.create("customer-a",new CheckoutRequest(List.of(new CheckoutRequest.RequestedItem(1,2,new BigDecimal("129.00"))),new AddressDTO("测试","123","测试地址")));
     }
     long id(String number) { return jdbc.queryForObject("SELECT id FROM orders WHERE order_number=?",Long.class,number); }
+
+    @Test
+    void failedAttemptsPersistAndRetryCannotDoubleDeduct() {
+        OrderDetailVO order=order(); long id=id(order.orderNumber());
+        org.mockito.Mockito.when(funds.succeeds("PAYMENT")).thenReturn(false,true);
+        assertFalse(attempts.pay(order.orderNumber(),"customer-a","failed-key"));
+        assertFalse(attempts.pay(order.orderNumber(),"customer-a","failed-key"));
+        assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM payment_attempts WHERE order_id=? AND status='FAILED'",Integer.class,id));
+        assertEquals(20,jdbc.queryForObject("SELECT stock_quantity FROM skus WHERE id=1",Integer.class));
+        assertTrue(attempts.pay(order.orderNumber(),"customer-a","retry-key"));
+        assertTrue(attempts.pay(order.orderNumber(),"customer-a","retry-key"));
+        assertEquals(2,jdbc.queryForObject("SELECT COUNT(*) FROM payment_attempts WHERE order_id=?",Integer.class,id));
+        assertEquals(18,jdbc.queryForObject("SELECT stock_quantity FROM skus WHERE id=1",Integer.class));
+    }
+
+    @Test
+    void failedRefundKeepsActiveClaimAndDoesNotRestoreStock() {
+        OrderDetailVO order=order(); long id=id(order.orderNumber()); lifecycle.pay(order.orderNumber(),"customer-a");
+        fulfillment.requestRefund(order.orderNumber(),"customer-a",new RefundRequest("不需要"));
+        long refund=jdbc.queryForObject("SELECT id FROM order_refunds WHERE order_id=?",Long.class,id);
+        fulfillment.reviewRefund(order.orderNumber(),"operator-a",new RefundReview(refund,true,"同意"));
+        org.mockito.Mockito.when(funds.succeeds("REFUND")).thenReturn(false,true);
+        assertFalse(attempts.refund(order.orderNumber(),"refund-fail"));
+        assertEquals("FAILED",jdbc.queryForObject("SELECT refund_status FROM order_refunds WHERE id=?",String.class,refund));
+        assertThrows(OrderFailure.class,()->fulfillment.ship(order.orderNumber(),"operator-a",new ShipmentRequest("测试","TEST")));
+        assertEquals(18,jdbc.queryForObject("SELECT stock_quantity FROM skus WHERE id=1",Integer.class));
+        assertTrue(attempts.refund(order.orderNumber(),"refund-retry"));
+        assertTrue(attempts.refund(order.orderNumber(),"refund-retry"));
+        assertEquals(20,jdbc.queryForObject("SELECT stock_quantity FROM skus WHERE id=1",Integer.class));
+    }
 
     @Test
     void createAndClosePreserveStockAndOrderedHistory() {

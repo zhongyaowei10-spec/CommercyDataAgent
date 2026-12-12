@@ -25,27 +25,18 @@ public class OrderLifecycleService {
     private final OrderHistoryService history;
     private final OrderHistoryMapper historyMapper;
     private final Clock clock;
+    private final PaymentAttemptService payments;
 
-    OrderLifecycleService(CustomerOrderMapper customerOrderMapper, OrderLifecycleMapper orderLifecycleMapper, InventoryService inventory, OrderHistoryService history, OrderHistoryMapper historyMapper, Clock clock) {
+    OrderLifecycleService(CustomerOrderMapper customerOrderMapper, OrderLifecycleMapper orderLifecycleMapper, InventoryService inventory, OrderHistoryService history, OrderHistoryMapper historyMapper, Clock clock, PaymentAttemptService payments) {
         this.customerOrderMapper = customerOrderMapper;
         this.orderLifecycleMapper = orderLifecycleMapper;
-        this.inventory=inventory; this.history=history; this.historyMapper=historyMapper; this.clock=clock;
+        this.inventory=inventory; this.history=history; this.historyMapper=historyMapper; this.clock=clock; this.payments=payments;
     }
 
-    @Transactional
-    public void pay(String orderNumber, String username) {
-        Order order = lockOwned(orderNumber, username);
-        if (orderLifecycleMapper.hasEvent(order.id(), OrderEventType.PAYMENT)) {
-            return;
-        }
-        requireStatus(order, OrderStatus.PENDING_PAYMENT, "只有待支付订单可以模拟支付。");
-        Instant expiry=historyMapper.expiry(order.id());
-        if (expiry!=null && !clock.instant().isBefore(expiry)) { throw OrderFailure.conflict("订单已超过支付时限。"); }
-        for (OrderItemPO orderItem : customerOrderMapper.items(order.id())) {
-            inventory.change(orderItem.skuId(),"PAYMENT_DEDUCT",-orderItem.quantity(),-orderItem.quantity(),order.id(),"payment-"+order.id(),null,username);
-        }
-        orderLifecycleMapper.addEvent(order.id(), OrderEventType.PAYMENT, order.totalAmount());
-        history.transition(order,OrderStatus.PENDING_SHIPMENT,null,username);
+    public void pay(String orderNumber, String username) { pay(orderNumber,username,null); }
+
+    public void pay(String orderNumber, String username, String key) {
+        if (!payments.pay(orderNumber,username,key)) { throw OrderFailure.conflict("模拟支付失败，请使用新幂等键显式重试。"); }
     }
 
     @Transactional

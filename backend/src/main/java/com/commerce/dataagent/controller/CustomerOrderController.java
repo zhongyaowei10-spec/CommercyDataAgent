@@ -58,8 +58,8 @@ class CustomerOrderController {
     }
 
     @PostMapping("/orders/{orderNumber}/pay")
-    OrderDetailVO pay(@PathVariable String orderNumber, Authentication authentication) {
-        lifecycle.pay(orderNumber, authentication.getName());
+    OrderDetailVO pay(@PathVariable String orderNumber, Authentication authentication, @org.springframework.web.bind.annotation.RequestHeader(value="Idempotency-Key",required=false) String key) {
+        lifecycle.pay(orderNumber, authentication.getName(),key);
         return queries.owned(orderNumber, authentication.getName());
     }
 

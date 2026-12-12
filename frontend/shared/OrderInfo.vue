@@ -2,7 +2,7 @@
 import { statusText, yuan, type OrderDetail } from './trade-client';
 
 defineProps<{ order: OrderDetail }>();
-const refundStatus = { REQUESTED: '待审核', APPROVED: '已批准', REJECTED: '已驳回', REFUNDED: '已退款' };
+const refundStatus = { REQUESTED: '待审核', APPROVED: '已批准', REJECTED: '已驳回', REFUNDED: '已退款', FAILED: '退款失败，待重试' };
 const date = new Intl.DateTimeFormat('zh-CN', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Shanghai',
 });

@@ -35,7 +35,7 @@ export type OrderDetail = OrderSummary & {
   items: { skuId: number; skuCode: string; productName: string; categoryName: string;
     unitPrice: number; quantity: number; lineAmount: number }[];
   shipment: { carrier: string; trackingNumber: string; shippedAt: string } | null;
-  refunds: { id: number; reason: string; status: 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'REFUNDED';
+  refunds: { id: number; reason: string; status: 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'REFUNDED' | 'FAILED';
     requestedAt: string; reviewedBy: string | null; reviewReason: string | null; reviewedAt: string | null;
     refundedAt: string | null; refundedAmount: number | null }[];
 };

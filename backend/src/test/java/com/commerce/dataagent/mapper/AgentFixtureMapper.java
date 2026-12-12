@@ -11,10 +11,10 @@ public interface AgentFixtureMapper {
         """)
     void order(@Param("number") String number);
     @Insert("""
-        INSERT INTO order_items(order_id,sku_id,sku_code,product_name,category_id,category_name,unit_price,quantity)
-        SELECT id,1,'HOME-01','棉麻收纳篮',1,'家居',129,2 FROM orders WHERE order_number=#{number}
+        INSERT INTO order_items(order_id,sku_id,sku_code,product_name,category_id,category_name,unit_price,quantity,product_id,product_code)
+        SELECT id,1,'HOME-01','棉麻收纳篮',1,'家居',129,2,(SELECT product_id FROM skus WHERE id=1),(SELECT p.product_code FROM products p JOIN skus s ON s.product_id=p.id WHERE s.id=1) FROM orders WHERE order_number=#{number}
         UNION ALL
-        SELECT id,2,'DIGITAL-01','桌面充电线',2,'数码',60,1 FROM orders WHERE order_number=#{number}
+        SELECT id,2,'DIGITAL-01','桌面充电线',2,'数码',60,1,(SELECT product_id FROM skus WHERE id=2),(SELECT p.product_code FROM products p JOIN skus s ON s.product_id=p.id WHERE s.id=2) FROM orders WHERE order_number=#{number}
         """)
     void items(@Param("number") String number);
     @Insert("""
