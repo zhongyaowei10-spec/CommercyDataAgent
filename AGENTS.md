@@ -1,3 +1,10 @@
+# 执行与仓库约定
+
+- 本项目唯一 Git 工作目录为 `D:/git project/CommerceDataAgent`（Git Bash 路径 `/d/git project/CommerceDataAgent`），在此目录执行开发、验证及提交。
+- 不创建或切换到额外 worktree、项目克隆；只有用户明确要求时才改变此约定。
+- 默认由当前主智能体在本会话顺序执行开发、测试和自查，不创建、分派或重新唤起子智能体。
+- 使用 Superpowers 时采用当前会话的 executing-plans 流程；要求子智能体 Review 时改为主智能体自查，并说明为自查。
+
 - - # Java 开发与 Review 规范
 
     ## 基本原则

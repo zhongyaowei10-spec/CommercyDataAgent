@@ -2,7 +2,7 @@
 
 日期：2026-12-12，Asia/Shanghai。执行与 Review 均由当前主智能体完成，属于作者自查，没有使用子智能体或独立审阅者。
 
-实施分支为 `codex/commerce-business-sql`，工作树位于 `C:/Users/wodoux/.codex/worktrees/commerce-sql/CommerceDataAgent`。原工作目录中已有的 `compose.yaml` 修改保留。本次只迁移任务专用 MySQL，不升级原演示库、不切换原运行应用。
+实施提交原位于 `codex/commerce-business-sql`，后按用户要求将全部 10 个实施提交快进整合到主目录的 `main`。项目唯一 Git 工作目录为 `D:/git project/CommerceDataAgent`；后续开发、验证和提交均使用此目录，不再创建额外 worktree。原工作目录中已有的 `compose.yaml` 修改保持原字节不变。本次只迁移任务专用 MySQL，不升级原演示库、不切换原运行应用。
 
 ## 已落地的行为
 
@@ -102,4 +102,10 @@ $env:COMMERCE_EVAL_FILE=Join-Path $env:COMMERCE_EVAL_DIRECTORY 'golden-v1.json'
 4. 选择固定 JSqlParser 5.3，解析完整语句列表；递归和未支持 AST 默认拒绝。代价是可用 SQL 是受控子集，部分等价写法需要扩展校验后才可使用。
 5. 表/关系知识使用独立 SQL 索引，原四类知识编辑器继续兼容。代价是部署额外维护一个集合和版本登记，索引未准备时 SQL 不可用。
 
-保留本地分支和工作树供审阅，本次不合并、不推送、不创建外部发布。没有另列仅风格或排版性质的待办优化。
+用户后续明确要求整合至主目录，故已在本地快进整合到 `main`；不推送、不创建外部发布。没有另列仅风格或排版性质的待办优化。
+
+## 仓库归并
+
+2026-12-12 按用户要求移除三个额外 worktree。两个旧 worktree 分别留有182、69项已修改或未跟踪记录，没有将这些旧版本覆盖到当前实现。全部三个工作目录先完整保存为普通文件备份（排除 Git 链接文件），并逐文件校验已修改/未跟踪文件的 SHA256；旧目录的 HEAD、状态以及暂存/未暂存补丁一并保存。
+
+备份目录：`C:/Users/wodoux/.codex/worktree-backups/CommerceDataAgent/2026-12-12-consolidation`。各备份仅为普通文件，不是额外 Git 仓库。主目录中原有的 Git stash 不删除；为移除旧 worktree 而保存的恢复记录也不删除。
