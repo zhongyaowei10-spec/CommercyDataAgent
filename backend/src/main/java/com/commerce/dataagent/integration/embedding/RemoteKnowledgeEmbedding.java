@@ -1,4 +1,5 @@
 package com.commerce.dataagent.integration.embedding;
+import com.commerce.dataagent.integration.SqlDeadline;
 
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
@@ -26,6 +27,7 @@ public class RemoteKnowledgeEmbedding implements KnowledgeEmbeddingModel {
     private final String model;
     private final int dimensions;
     private final RestClient http;
+    private final HttpClient client;
 
     public RemoteKnowledgeEmbedding(@Value("${commerce.embedding.endpoint:}") String endpoint,
                                      @Value("${commerce.embedding.api-key:}") String apiKey,
@@ -35,7 +37,7 @@ public class RemoteKnowledgeEmbedding implements KnowledgeEmbeddingModel {
         this.apiKey = apiKey;
         this.model = model;
         this.dimensions = dimensions;
-        HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+        client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(client);
         factory.setReadTimeout(Duration.ofSeconds(30));
         this.http = RestClient.builder().requestFactory(factory).build();
@@ -46,7 +48,13 @@ public class RemoteKnowledgeEmbedding implements KnowledgeEmbeddingModel {
         if (endpoint.isBlank() || apiKey.isBlank() || model.isBlank() || dimensions < 1 || dimensions > 32768) {
             throw new IllegalStateException("Embedding endpoint、model、dimensions 和 API Key 尚未配置完整。");
         }
-        Map<?, ?> response = http.post().uri(endpoint).header("Authorization", "Bearer " + apiKey)
+        RestClient requestClient = http;
+        if (SqlDeadline.active()) {
+            JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(client);
+            factory.setReadTimeout(Duration.ofMillis(SqlDeadline.remaining(30000)));
+            requestClient = http.mutate().requestFactory(factory).build();
+        }
+        Map<?, ?> response = requestClient.post().uri(endpoint).header("Authorization", "Bearer " + apiKey)
                 .body(Map.of("model", model, "input", request.getInstructions(), "dimensions", dimensions))
                 .retrieve().body(Map.class);
         if (response == null || !(response.get("data") instanceof List<?> rows) || rows.size() != request.getInstructions().size()) {

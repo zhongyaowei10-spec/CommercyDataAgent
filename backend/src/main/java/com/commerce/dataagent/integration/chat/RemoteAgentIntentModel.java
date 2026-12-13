@@ -17,7 +17,6 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 /** OpenAI 兼容 ChatClient 适配；无工具权限，输出必须再经过 Java 校验。 */
-@Component
 @Profile("!agent-model-test")
 public class RemoteAgentIntentModel implements AgentIntentModel {
     private final String endpoint;

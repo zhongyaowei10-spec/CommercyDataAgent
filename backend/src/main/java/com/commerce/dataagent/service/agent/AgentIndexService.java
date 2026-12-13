@@ -18,9 +18,10 @@ public class AgentIndexService {
     private final AnalyticsMapper analytics;
     private final KnowledgeVectorIndex index;
     private final AgentConversationService conversations;
+    private final com.commerce.dataagent.service.sql.SqlCapabilityService sql;
     public AgentIndexService(KnowledgeMapper knowledge, AnalyticsMapper analytics,
-            KnowledgeVectorIndex index, AgentConversationService conversations) {
-        this.knowledge = knowledge; this.analytics = analytics; this.index = index; this.conversations = conversations;
+            KnowledgeVectorIndex index, AgentConversationService conversations, com.commerce.dataagent.service.sql.SqlCapabilityService sql) {
+        this.knowledge = knowledge; this.analytics = analytics; this.index = index; this.conversations = conversations;this.sql=sql;
     }
     /** 索引准备入口：管理员构建当前生效版知识索引并登记可用身份，不切换生效规则版本。 */
     public Map<String, Object> prepareActive() {
@@ -36,10 +37,14 @@ public class AgentIndexService {
     /** 候选试问入口：确认候选已完成索引构建后交给会话服务试问，不直接编排 Graph 节点。 */
     public AgentTurnVO trial(String version, AgentTurnRequest request) {
         KnowledgePermissions.requireAdmin();
+        try {new com.commerce.dataagent.domain.rule.agent.OutputPreferenceRules().validateRequest(request);}
+        catch(IllegalArgumentException invalid){throw AnalyticsFailure.invalid("输出选项组合无效。");}
+        if(request.getQuestion()==null || request.getQuestion().isBlank() || request.getQuestion().length()>1000){throw AnalyticsFailure.invalid("请输入 1 至 1000 字的问题。");}
         KnowledgeBuildPO build = knowledge.build(version);
         if (build == null || !"INDEXED".equals(build.getStatus())) {
             throw AnalyticsFailure.invalid("仅可试问已经 INDEXED 的候选。");
         }
+        sql.prepareRelease(version,analytics.activeVersion());
         return conversations.trial(version, request);
     }
 }

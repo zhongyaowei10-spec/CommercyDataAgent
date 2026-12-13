@@ -157,6 +157,7 @@ public class AgentRoutingRules {
             return target;
         }
         target.setMetric(source.getMetric());
+        target.setFilters(source.getFilters()==null ? new ArrayList<>() : new ArrayList<>(source.getFilters()));
         target.setRangeStart(source.getRangeStart());
         target.setRangeEnd(source.getRangeEnd());
         target.setSkuId(source.getSkuId());

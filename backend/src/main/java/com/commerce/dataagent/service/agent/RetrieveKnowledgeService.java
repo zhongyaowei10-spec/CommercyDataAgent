@@ -1,25 +1,15 @@
 package com.commerce.dataagent.service.agent;
-
-import com.commerce.dataagent.domain.dto.agent.AgentRunState;
+import com.commerce.dataagent.service.sql.SqlKnowledgeService;
+import com.commerce.dataagent.domain.dto.agent.*;
 import org.springframework.stereotype.Service;
-
-/** 将召回失败显式写入状态，由路由决定精确映射降级或重试。 */
+/** 解释分支按需召回；查询知识由专业 SQL Agent 内顺序召回。 */
 @Service
 public class RetrieveKnowledgeService {
-    private final AgentKnowledgeService knowledge;
-    private final com.commerce.dataagent.service.sql.SqlAgentService sql;
-    public RetrieveKnowledgeService(AgentKnowledgeService knowledge) { this(knowledge,null); }
-    @org.springframework.beans.factory.annotation.Autowired
-    public RetrieveKnowledgeService(AgentKnowledgeService knowledge, com.commerce.dataagent.service.sql.SqlAgentService sql) {
-        this.knowledge = knowledge; this.sql=sql;
-    }
-    /** 图节点 retrieveKnowledge：将同版知识或 SQL 目录召回到本轮状态，供后续解析与校验使用；失败交由路由判断。 */
-    public void apply(AgentRunState run) {
-        if (run.getSqlMode()) { sql.recall(run); return; }
-        try {
-            knowledge.recall(run);
-        } catch (RuntimeException failure) {
-            run.setRetrievalFailed(true);
-        }
+    private final SqlKnowledgeService knowledge;
+    public RetrieveKnowledgeService(SqlKnowledgeService knowledge){this.knowledge=knowledge;}
+    public void apply(AgentRunState run){
+        try {knowledge.recall(run);}
+        catch(RuntimeException failure){run.setRetrievalFailed(true);}
+        if(run.getRetrievalFailed()) {run.setRoute(RouteDecision.RETRYABLE_FAILURE);run.setMessage("口径知识暂不可用，请重试。");run.setFailureCode("RETRIEVAL_UNAVAILABLE");}
     }
 }

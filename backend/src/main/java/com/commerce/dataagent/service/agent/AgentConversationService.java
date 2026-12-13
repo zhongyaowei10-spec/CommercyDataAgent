@@ -6,8 +6,10 @@ import com.commerce.dataagent.domain.entity.AgentTurn;
 import com.commerce.dataagent.domain.rule.agent.AgentRoutingRules;
 import com.commerce.dataagent.domain.vo.agent.*;
 import com.commerce.dataagent.exception.AnalyticsFailure;
+import com.commerce.dataagent.domain.rule.agent.AgentFailureMessage;
 import com.commerce.dataagent.mapper.AgentConversationMapper;
 import com.commerce.dataagent.security.AnalyticsPermissions;
+import com.commerce.dataagent.security.KnowledgePermissions;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -25,17 +27,9 @@ public class AgentConversationService {
     private final AgentPersistenceService persistence;
     private final UnaryOperator<AgentRunState> graph;
     private final Clock clock;
-    private final com.commerce.dataagent.service.sql.SqlAgentService sql;
     private final JsonMapper json = JsonMapper.builder().build();
-
-    public AgentConversationService(AgentConversationMapper mapper, AgentPersistenceService persistence,
-                                     UnaryOperator<AgentRunState> graph, Clock clock) {
-        this(mapper,persistence,graph,clock,null);
-    }
-    @org.springframework.beans.factory.annotation.Autowired
-    public AgentConversationService(AgentConversationMapper mapper,AgentPersistenceService persistence,
-            UnaryOperator<AgentRunState> graph,Clock clock,com.commerce.dataagent.service.sql.SqlAgentService sql) {
-        this.mapper=mapper;this.persistence=persistence;this.graph=graph;this.clock=clock;this.sql=sql;
+    public AgentConversationService(AgentConversationMapper mapper,AgentPersistenceService persistence,UnaryOperator<AgentRunState> graph,Clock clock) {
+        this.mapper=mapper;this.persistence=persistence;this.graph=graph;this.clock=clock;
     }
 
     /** 会话入口：创建当前用户独立的问数上下文，保存初始条件及 METRIC/SQL 模式，不继承其他会话。 */
@@ -52,7 +46,6 @@ public class AgentConversationService {
         AgentConversation conversation = new AgentConversation();
         String mode=request==null ? "METRIC" : request.getMode();
         if (!java.util.Set.of("METRIC","SQL").contains(String.valueOf(mode))) { throw AnalyticsFailure.invalid("问数模式无效。"); }
-        if ("SQL".equals(mode) && (sql==null || !sql.enabled())) { throw AnalyticsFailure.invalid("SQL问数尚未启用。"); }
         conversation.setMode(mode);
         conversation.setOwnerId(owner);
         conversation.setInitialJson(json.writeValueAsString(AgentRoutingRules.copy(initial)));
@@ -82,7 +75,8 @@ public class AgentConversationService {
         requireOwned(id, owner);
         String question = request == null ? null : request.getQuestion();
         validateQuestion(question);
-        return run(id, owner, question.strip(), null, null, false);
+        validateOptions(request);
+        return run(id, owner, question.strip(), null, null, false, request);
     }
 
     /** 重试入口：沿原失败轮次的输入与条件追加重试结果；同一原轮的重复重试返回已有结果，且重新校验归属。 */
@@ -93,34 +87,34 @@ public class AgentConversationService {
         if (original == null || !RouteDecision.RETRYABLE_FAILURE.name().equals(original.getStatus())) {
             throw AnalyticsFailure.invalid("只能重试当前会话中的失败轮次。");
         }
+        AgentRunState previous = json.readValue(original.getSnapshotJson(), AgentRunState.class);
+        // 试问权限可能已撤销，命中已有重试记录时也必须重新鉴权。
+        if (previous.getTrial()) {
+            KnowledgePermissions.requireAdmin();
+        }
         AgentTurn already = mapper.retried(id, turnId);
         if (already != null) {
             return turnView(already);
         }
-        AgentRunState previous = json.readValue(original.getSnapshotJson(), AgentRunState.class);
         previous.setTurnId(original.getId());
-        return run(id, owner, original.getQuestion(), previous, null, false);
+        String trialVersion = previous.getTrial() ? previous.getReleaseVersion() : null;
+        return run(id, owner, original.getQuestion(), previous, trialVersion, previous.getTrial(), previous.getRequest());
     }
 
     /** 候选试问入口：管理员在独立试问会话中运行指定版本，不推进普通会话的已确认条件。 */
     public AgentTurnVO trial(String version, AgentTurnRequest request) {
-        com.commerce.dataagent.security.KnowledgePermissions.requireAdmin();
+        KnowledgePermissions.requireAdmin();
         validateQuestion(request == null ? null : request.getQuestion());
+        validateOptions(request);
         AgentConversationVO conversation = start(new AgentStartRequest());
-        return run(conversation.getId(), owner(), request.getQuestion().strip(), null, version, true);
+        return run(conversation.getId(), owner(), request.getQuestion().strip(), null, version, true, request);
     }
 
-    /** SQL 候选试问入口：管理员以指定规则版本运行 SQL Graph，保留独立试问历史及审计。 */
-    public AgentTurnVO trialSql(String version,AgentTurnRequest request) {
-        com.commerce.dataagent.security.KnowledgePermissions.requireAdmin();
-        validateQuestion(request==null ? null : request.getQuestion());
-        AgentStartRequest start=new AgentStartRequest();start.setMode("SQL");
-        AgentConversationVO conversation=start(start);
-        return run(conversation.getId(),owner(),request.getQuestion().strip(),null,version,true);
-    }
+    /** 旧 SQL 试问 URL 兼容；新轮与正式问数使用同一 Graph。 */
+    public AgentTurnVO trialSql(String version,AgentTurnRequest request) { return trial(version,request); }
 
-    /** 单轮编排：取得会话执行权、恢复确认/草稿上下文和重试条件，再调用七节点 Graph；结束时释放执行权。 */
-    private AgentTurnVO run(long id, long owner, String question, AgentRunState previous, String version, boolean trial) {
+    /** 单轮编排：取得会话执行权、恢复确认/草稿上下文和重试条件，再调用主图；结束时释放执行权。 */
+    private AgentTurnVO run(long id, long owner, String question, AgentRunState previous, String version, boolean trial, AgentTurnRequest request) {
         String token = UUID.randomUUID().toString();
         AgentConversation conversation = persistence.claim(id, owner, token);
         try {
@@ -132,21 +126,27 @@ public class AgentConversationService {
                 }
             }
             AgentRunState state = new AgentRunState();
-            state.setSqlMode("SQL".equals(conversation.getMode()));
+            state.setRequest(request==null ? new AgentTurnRequest() : json.readValue(json.writeValueAsString(request),AgentTurnRequest.class));
+            state.getChatContext().setMessages(recentMessages(id));
             state.setConversationId(id); state.setRunId(token); state.setOwnerId(owner);
             state.setOwnerName(AnalyticsPermissions.requireOperator()); state.setQuestion(question);
-            state.setStartedNanos(System.nanoTime()); state.setStartedAt(clock.instant()); state.setTrial(trial); state.setReleaseVersion(version);
+            state.setStartedNanos(System.nanoTime()); state.setStartedAt(clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MILLIS)); state.setTrial(trial); state.setReleaseVersion(version);
             state.setConfirmed(json.readValue(conversation.getConfirmedJson(), AgentConditions.class));
             state.setPendingFields(new ArrayList<>(java.util.Arrays.asList(
                     json.readValue(conversation.getPendingJson(), String[].class))));
             if (conversation.getDraftJson() != null) {
-                state.setDraft(json.readValue(conversation.getDraftJson(), AgentConditions.class));
+                if(json.readTree(conversation.getDraftJson()).has("conditions")) {
+                    ConversationDraft draft=json.readValue(conversation.getDraftJson(),ConversationDraft.class);
+                    state.setDraft(draft.getConditions());state.setPendingPreference(draft.getPreference());
+                } else {state.setDraft(json.readValue(conversation.getDraftJson(), AgentConditions.class));}
             }
             if (previous != null) {
                 state.setRetryOf(previous.getTurnId());
-                state.setSqlAsOf(previous.getSqlAsOf());
+                state.setChatIntent(previous.getChatIntent());state.setOutputPreference(previous.getOutputPreference());
+                state.setPendingPreference(previous.getPendingPreference());state.setRetryReleaseVersion(previous.getReleaseVersion());
+                state.setSqlAsOf(previous.getSqlAsOf()==null ? previous.getStartedAt() : previous.getSqlAsOf());
                 state.setConfirmed(previous.getConfirmed()); state.setDraft(previous.getDraft());
-                state.setCandidate(previous.getCandidate()); state.setResolved(previous.getResolved());
+                state.setResolved(previous.getResolved());
                 state.setPendingFields(previous.getPendingFields());
             }
             AgentRunState completed = graph.apply(state);
@@ -154,6 +154,37 @@ public class AgentConversationService {
         } finally {
             mapper.release(id, token);
         }
+    }
+
+    /** 失败记录仍可在历史中查看，但不把其中的条件、异常或失败提示传给下一轮模型。 */
+    private List<ChatMessage> recentMessages(long id) {
+        List<AgentTurn> recent = new ArrayList<>(mapper.recentTurns(id));
+        Collections.reverse(recent);
+        List<ChatMessage> messages = new ArrayList<>();
+        for (AgentTurn turn : recent) {
+            if (RouteDecision.RETRYABLE_FAILURE.name().equals(turn.getStatus())) {
+                continue;
+            }
+            AgentRunState snapshot = json.readValue(turn.getSnapshotJson(), AgentRunState.class);
+            if (snapshot.getRoute() == RouteDecision.RETRYABLE_FAILURE || snapshot.getFailureCode() != null) {
+                continue;
+            }
+            messages.add(message("user", turn.getQuestion()));
+            AgentTurnVO answer = new AgentTurnVO();
+            answer.setMessage(snapshot.getMessage());
+            projectAnswer(snapshot, answer);
+            if (answer.getMessage() != null) {
+                messages.add(message("assistant", answer.getMessage()));
+            }
+        }
+        return messages;
+    }
+
+    private ChatMessage message(String role, String text) {
+        ChatMessage message = new ChatMessage();
+        message.setRole(role);
+        message.setContent(text.substring(0, Math.min(1000, text.length())));
+        return message;
     }
 
     /** 身份上下文：把当前认证用户名解析为后台账号标识，拒绝缺失或失效的经营身份。 */
@@ -204,12 +235,66 @@ public class AgentConversationService {
         view.setId(turn.getId()); view.setRunId(turn.getRunId()); view.setRetryOf(turn.getRetryOf());
         view.setQuestion(turn.getQuestion()); view.setReleaseVersion(turn.getReleaseVersion());
         view.setStatus(turn.getStatus()); view.setDurationMs(turn.getDurationMs()); view.setCreatedAt(turn.getCreatedAt());
-        view.setSqlResult(snapshot.getSqlResult()); view.setSchemaVersion(snapshot.getSchemaVersion()); view.setSqlAsOf(snapshot.getSqlAsOf());
-        view.setSql(snapshot.getValidatedSql()==null ? null : snapshot.getValidatedSql().sql());
-        view.setCalculation(snapshot.getSqlCandidate()==null ? null : snapshot.getSqlCandidate().getCalculation());
-        view.setMessage(snapshot.getMessage()); view.setDashboard(snapshot.getDashboard());
+        view.setSchemaVersion(snapshot.getSchemaVersion());
+        view.setSqlAsOf(snapshot.getSqlAsOf());
+        view.setProtocolVersion(snapshot.getProtocolVersion());
+        if (snapshot.getChatIntent() != null) {
+            view.setIntent(snapshot.getChatIntent().getIntent());
+            view.setAction(snapshot.getChatIntent().getAction());
+        }
+        view.setOutputPreference(snapshot.getOutputPreference());
+        view.setMessage(snapshot.getMessage());
+        view.setDashboard(snapshot.getDashboard());
         view.setConditions(json.convertValue(snapshot.getResolved(), AgentConditionsVO.class));
-        view.setPendingFields(snapshot.getPendingFields()); view.setEvidence(snapshot.getEvidence()); view.setPath(snapshot.getPath());
+        view.setPendingFields(snapshot.getPendingFields());
+        view.setEvidence(snapshot.getEvidence());
+        view.setPath(snapshot.getPath());
+        projectAnswer(snapshot, view);
         return view;
+    }
+
+    /** 即时、历史和幂等重试共用同一出口。旧轮无协议版本时沿用原展示行为。 */
+    private void projectAnswer(AgentRunState snapshot, AgentTurnVO view) {
+        boolean legacy = snapshot.getProtocolVersion() == null;
+        if (!legacy) {
+            view.setExecutionStatus(snapshot.getExecutionStatus());
+        }
+        OutputPreference preference = snapshot.getOutputPreference();
+        boolean showSql = preference == null || preference.getReturnSql();
+        boolean showResult = preference == null || preference.getReturnQueryResult();
+        boolean queried = snapshot.getRoute() == RouteDecision.QUERY;
+        boolean generated = snapshot.getRoute() == RouteDecision.SQL_GENERATED;
+        if (showResult && (legacy || queried)) {
+            view.setSqlResult(snapshot.getSqlResult());
+            view.setComparisonResult(snapshot.getComparisonResult());
+        }
+        if (showSql && (legacy || queried || generated) && snapshot.getValidatedSql() != null) {
+            view.setSql(snapshot.getValidatedSql().sql());
+            view.setSqlParameters(snapshot.getValidatedSql().parameters());
+            if (snapshot.getComparisonSql() != null) {
+                view.setComparisonSql(snapshot.getComparisonSql().sql());
+                view.setComparisonParameters(snapshot.getComparisonSql().parameters());
+            }
+            if (snapshot.getSqlCandidate() != null) {
+                view.setCalculation(snapshot.getSqlCandidate().getCalculation());
+            }
+        }
+        if (!legacy && snapshot.getRoute() == RouteDecision.RETRYABLE_FAILURE) {
+            view.setEvidence(List.of());
+            view.setMessage(AgentFailureMessage.forCode(snapshot.getFailureCode()));
+        }
+        if (!showSql) {
+            view.setEvidence(List.of());
+            if (queried) {
+                view.setMessage("查询成功。");
+            } else if (snapshot.getRoute() == RouteDecision.CLARIFY && !"规则已更新，请重新提问。".equals(snapshot.getMessage())) {
+                view.setMessage("请补充或明确查询条件。");
+            }
+        }
+    }
+
+    private void validateOptions(AgentTurnRequest request) {
+        try {new com.commerce.dataagent.domain.rule.agent.OutputPreferenceRules().validateRequest(request);}
+        catch(IllegalArgumentException invalid){throw AnalyticsFailure.invalid("输出选项组合无效。");}
     }
 }

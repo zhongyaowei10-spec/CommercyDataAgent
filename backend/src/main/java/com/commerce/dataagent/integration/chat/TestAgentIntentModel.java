@@ -13,7 +13,6 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 /** 显式测试 profile 的确定性解析替身，不能作为真实模型验收证据。 */
-@Component
 @Profile("agent-model-test")
 public class TestAgentIntentModel implements AgentIntentModel {
     private final Clock clock;

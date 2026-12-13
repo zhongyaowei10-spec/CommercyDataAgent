@@ -49,6 +49,7 @@ import static org.mockito.Mockito.*;
 @SpringBootTest(classes = com.commerce.dataagent.CommerceApplication.class, properties = {
     "spring.datasource.url=jdbc:mysql://127.0.0.1:${COMMERCE_TEST_MYSQL_PORT:13309}/commerce?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true",
     "spring.datasource.username=commerce", "spring.datasource.password=${COMMERCE_TEST_MYSQL_PASSWORD:commerce-local}",
+    "commerce.sql.enabled=true", "commerce.sql.url=jdbc:mysql://127.0.0.1:${COMMERCE_TEST_MYSQL_PORT:13309}/commerce_query", "commerce.sql.username=commerce_query", "commerce.sql.password=query-test",
     "commerce.milvus.host=127.0.0.1", "commerce.milvus.port=${COMMERCE_TEST_MILVUS_PORT:19539}"
 })
 @ActiveProfiles({"demo", "knowledge-index-test", "agent-model-test"})
@@ -60,6 +61,7 @@ class ReleaseActivationMySqlMilvusTest {
     @Autowired ReleaseActivationService activations;
     @Autowired AgentConversationService conversations;
     @Autowired AgentIndexService indexes;
+    @Autowired com.commerce.dataagent.service.sql.SqlIndexService sqlIndexes;
     @Autowired KnowledgeMapper knowledge;
     @Autowired AnalyticsMapper analytics;
     @MockitoSpyBean KnowledgeVectorIndex vectors;
@@ -68,7 +70,7 @@ class ReleaseActivationMySqlMilvusTest {
     void login() {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
                 "admin", "", List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
-        assertEquals("INDEXED", indexes.prepareActive().get("status"));
+        assertEquals("INDEXED", indexes.prepareActive().get("status"));sqlIndexes.prepare("V1");
     }
 
     @AfterAll

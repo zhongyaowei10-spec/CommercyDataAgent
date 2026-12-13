@@ -1,6 +1,6 @@
 package com.commerce.dataagent.controller;
 
-import com.commerce.dataagent.service.sql.SqlAgentService;
+import com.commerce.dataagent.service.sql.SqlCapabilityService;
 import java.util.Map;
 import org.springframework.web.bind.annotation.*;
 
@@ -8,8 +8,8 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/admin/agent/sql")
 public class SqlAgentController {
-    private final SqlAgentService service;
-    public SqlAgentController(SqlAgentService service) { this.service=service; }
+    private final SqlCapabilityService service;
+    public SqlAgentController(SqlCapabilityService service) { this.service=service; }
     @GetMapping("/status") public Map<String,Object> status() { return service.status(); }
     @PostMapping("/prepare-index") public Map<String,String> prepare() { service.prepareActive();return Map.of("status","INDEXED"); }
 }

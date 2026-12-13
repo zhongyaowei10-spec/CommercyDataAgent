@@ -32,6 +32,8 @@ services:
 
   mysql:
     image: mysql:8.4
+    ports:
+      - "127.0.0.1:3307:3306"
     environment:
       MYSQL_DATABASE: commerce
       MYSQL_USER: commerce
@@ -47,18 +49,40 @@ services:
       timeout: 4s
       retries: 35
 
+  etcd:
+    image: quay.io/coreos/etcd:v3.5.23
+    command:
+      - /usr/local/bin/etcd
+      - --name=default
+      - --data-dir=/var/lib/milvus/etcd
+      - --listen-client-urls=http://0.0.0.0:2379
+      - --advertise-client-urls=http://etcd:2379
+      - --quota-backend-bytes=4294967296
+      - --auto-compaction-mode=revision
+      - --auto-compaction-retention=1000
+    volumes:
+      # 沿用内置 etcd 的目录，保留已有 Milvus 元数据；仅 etcd 写入此子目录。
+      - milvus-data:/var/lib/milvus
+    healthcheck:
+      test: ["CMD", "etcdctl", "--endpoints=http://127.0.0.1:2379", "endpoint", "health"]
+      interval: 3s
+      timeout: 4s
+      retries: 35
+
   milvus:
     image: milvusdb/milvus:v2.6.23
     command: ["milvus", "run", "standalone"]
     environment:
-      ETCD_USE_EMBED: "true"
-      ETCD_DATA_DIR: /var/lib/milvus/etcd
-      ETCD_CONFIG_PATH: /milvus/configs/embedEtcd.yaml
+      ETCD_USE_EMBED: "false"
+      ETCD_ENDPOINTS: etcd:2379
       COMMON_STORAGETYPE: local
       DEPLOY_MODE: STANDALONE
     volumes:
       - milvus-data:/var/lib/milvus
-      - ./docker/embedEtcd.yaml:/milvus/configs/embedEtcd.yaml:ro
+    # 等待 etcd 完成选主，避免内置 etcd 启动竞态导致 leader changed panic。
+    depends_on:
+      etcd:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:9091/healthz"]
       interval: 3s

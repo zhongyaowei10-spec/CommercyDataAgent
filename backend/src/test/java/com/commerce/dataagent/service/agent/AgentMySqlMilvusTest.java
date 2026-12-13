@@ -25,6 +25,7 @@ import static org.mockito.Mockito.*;
 @SpringBootTest(classes=com.commerce.dataagent.CommerceApplication.class, properties = {
     "spring.datasource.url=jdbc:mysql://127.0.0.1:${COMMERCE_TEST_MYSQL_PORT:13309}/commerce?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true",
     "spring.datasource.username=commerce", "spring.datasource.password=${COMMERCE_TEST_MYSQL_PASSWORD:commerce-local}",
+    "commerce.sql.enabled=true", "commerce.sql.url=jdbc:mysql://127.0.0.1:${COMMERCE_TEST_MYSQL_PORT:13309}/commerce_query", "commerce.sql.username=commerce_query", "commerce.sql.password=query-test",
     "commerce.milvus.host=127.0.0.1", "commerce.milvus.port=${COMMERCE_TEST_MILVUS_PORT:19539}"
 })
 @ActiveProfiles({"demo", "knowledge-index-test", "agent-model-test"})
@@ -36,6 +37,8 @@ class AgentMySqlMilvusTest {
     @Autowired AgentConversationService conversations;
     @Autowired AgentIndexService indexes;
     @Autowired AgentConversationMapper mapper;
+    @Autowired com.commerce.dataagent.service.sql.SqlIndexService sqlIndexes;
+    @MockitoSpyBean com.commerce.dataagent.integration.query.ReadOnlyQueryClient queryClient;
     @MockitoSpyBean AnalyticsService analytics;
     @Autowired AgentFixtureMapper fixture;
     @Autowired com.commerce.dataagent.service.knowledge.KnowledgeDraftService drafts;
@@ -45,7 +48,7 @@ class AgentMySqlMilvusTest {
 
     @BeforeAll void prepareIndex() {
         login("admin", "ADMIN");
-        assertEquals("INDEXED", indexes.prepareActive().get("status"));
+        assertEquals("INDEXED", indexes.prepareActive().get("status"));sqlIndexes.prepare("V1");
     }
     @BeforeEach void operator() { login("operator-a", "OPERATOR"); }
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }
@@ -64,13 +67,13 @@ class AgentMySqlMilvusTest {
         AgentTurnVO answer = ask(id, "按实付");
         assertEquals("QUERY", answer.getStatus());
         assertEquals(initial.getRangeStart(), answer.getConditions().getRangeStart());
-        assertEquals(0, answer.getDashboard().getMetrics().get("paidAmount").signum());
-        assertEquals(7, answer.getPath().size());
+        assertEquals(0, total(answer).signum());
+        assertEquals(8, answer.getPath().size());
         assertFalse(answer.getEvidence().isEmpty());
         ask(id, "本周家居实付多少");
         AgentTurnVO old = conversations.detail(id).getTurns().get(1);
-        assertEquals(initial.getRangeStart(), old.getDashboard().getRange().getStart());
-        assertEquals(answer.getDashboard().getMetrics(), old.getDashboard().getMetrics());
+        assertEquals(initial.getRangeStart(), old.getConditions().getRangeStart());
+        assertEquals(total(answer), total(old));
         AgentConversationVO empty = conversations.start(new AgentStartRequest());
         assertNull(empty.getConfirmed().getRangeStart());
         assertNull(empty.getConfirmed().getCategoryId());
@@ -80,12 +83,12 @@ class AgentMySqlMilvusTest {
     void queryFailureDoesNotChangeConfirmedConditionsAndRetryIsAppendOnlyAndIdempotent() {
         long id = conversations.start(new AgentStartRequest()).getId();
         AgentTurnVO success = ask(id, "本周家居实付多少");
-        doThrow(new org.springframework.dao.QueryTimeoutException("private SQL")).when(analytics).queryAtVersion(any(), anyString());
+        doThrow(new org.springframework.dao.QueryTimeoutException("private SQL")).when(queryClient).execute(any(), anyLong());
         AgentTurnVO failure = ask(id, "2020-01-01 实付");
         assertEquals("RETRYABLE_FAILURE", failure.getStatus());
         assertNull(failure.getDashboard());
         assertEquals(success.getConditions().getRangeStart(), conversations.detail(id).getConfirmed().getRangeStart());
-        doCallRealMethod().when(analytics).queryAtVersion(any(), anyString());
+        doCallRealMethod().when(queryClient).execute(any(), anyLong());
         AgentTurnVO retried = conversations.retry(id, failure.getId());
         assertEquals("QUERY", retried.getStatus());
         assertEquals(failure.getId(), retried.getRetryOf());
@@ -127,20 +130,19 @@ class AgentMySqlMilvusTest {
         try {
             long id = conversations.start(new AgentStartRequest()).getId();
             AgentTurnVO all = ask(id, "2026-12-09 实付");
-            assertEquals(0, new java.math.BigDecimal("318.00").compareTo(all.getDashboard().getMetrics().get("paidAmount")));
+            assertEquals(0, new java.math.BigDecimal("318.00").compareTo(total(all)));
             AgentTurnVO home = ask(id, "只看家居，按天展开");
-            assertEquals(0, new java.math.BigDecimal("258.00").compareTo(home.getDashboard().getMetrics().get("paidAmount")));
+            assertEquals(0, new java.math.BigDecimal("258.00").compareTo(total(home)));
             AgentTurnVO quantity = ask(id, "销量几件");
-            assertEquals(0, new java.math.BigDecimal("2").compareTo(quantity.getDashboard().getMetrics().get("quantity")));
-            assertEquals(0, new java.math.BigDecimal("2").compareTo(quantity.getDashboard().getTrend().getFirst().getValue()));
+            assertEquals(0, new java.math.BigDecimal("2").compareTo(total(quantity)));
+            assertEquals(0, new java.math.BigDecimal("2").compareTo(new java.math.BigDecimal(quantity.getSqlResult().rows().getFirst().getLast().toString())));
             AgentTurnVO week = ask(id, "本周家居实付多少");
-            assertEquals(0, new java.math.BigDecimal("258").compareTo(week.getDashboard().getMetrics().get("paidAmount")));
+            assertEquals(0, new java.math.BigDecimal("258").compareTo(total(week)));
             AgentTurnVO compared = ask(id, "和上周同期比");
             assertEquals("QUERY", compared.getStatus());
             assertEquals(week.getConditions().getRangeStart(), compared.getConditions().getRangeStart());
-            assertEquals(compared.getReleaseVersion(), compared.getDashboard().getComparison().getRuleVersion());
-            assertEquals(compared.getConditions().getRangeStart().minus(7, java.time.temporal.ChronoUnit.DAYS),
-                    compared.getDashboard().getComparison().getRange().getStart());
+            assertNotNull(compared.getComparisonResult());
+            assertTrue(compared.getComparisonParameters().contains(compared.getConditions().getRangeStart().minus(7, java.time.temporal.ChronoUnit.DAYS).toString()));
             login("admin", "ADMIN");
             com.commerce.dataagent.domain.vo.KnowledgeDraftVO draft = drafts.create();
             // 候选保留同版条目；额外别名用于验证普通会话不能读到它。
@@ -185,6 +187,7 @@ class AgentMySqlMilvusTest {
         } finally { fixture.remove(number); }
     }
 
+    private java.math.BigDecimal total(AgentTurnVO turn){java.math.BigDecimal result=java.math.BigDecimal.ZERO;for(java.util.List<Object> row:turn.getSqlResult().rows()){result=result.add(new java.math.BigDecimal(row.getLast().toString()));}return result;}
     private AgentTurnVO ask(long id, String question) {
         AgentTurnRequest request = new AgentTurnRequest(); request.setQuestion(question);
         return conversations.ask(id, request);

@@ -5,5 +5,5 @@ package com.commerce.dataagent.domain.dto.agent;
  * MISSING_DATA 表示缺少必要事实，RETRYABLE_FAILURE 表示本轮依赖失败；各分支最终均保存轮次快照。
  */
 public enum RouteDecision {
-    QUERY, EXPLAIN, CLARIFY, MISSING_DATA, RETRYABLE_FAILURE
+    CHAT, SQL_GENERATED, QUERY, EXPLAIN, CLARIFY, MISSING_DATA, RETRYABLE_FAILURE
 }

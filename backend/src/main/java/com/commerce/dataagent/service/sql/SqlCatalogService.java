@@ -2,6 +2,8 @@ package com.commerce.dataagent.service.sql;
 
 import com.commerce.dataagent.domain.dto.sql.SqlCatalogSnapshot;
 import com.commerce.dataagent.domain.dto.sql.SqlRelation;
+import com.commerce.dataagent.domain.dto.sql.SqlToolRequest;
+import com.commerce.dataagent.domain.rule.sql.SqlToolPolicy;
 import com.commerce.dataagent.mapper.SqlCatalogMapper;
 import java.util.*;
 import org.springframework.stereotype.Service;
@@ -44,7 +46,48 @@ public class SqlCatalogService {
         return new SqlCatalogSnapshot(version,release,schema,tables,relations,types);
     }
 
-    /** 目录漂移校验：对照授权视图的实际列类型检查快照，发现不一致时阻止后续 SQL 执行。 */
+    /** 按明确申请的视图和限定列投影本轮授权目录，不访问业务行。 */
+    public SqlCatalogSnapshot describeAuthorizedSchema(SqlCatalogSnapshot full, SqlToolRequest.Arguments args) {
+        SqlToolPolicy.checkSchema(full, args);
+        Map<String, Set<String>> selected = new LinkedHashMap<>();
+        for (String table : args.tables()) {
+            if (args.columns().isEmpty()) {
+                selected.put(table, full.tables().get(table));
+            }
+        }
+        for (String column : args.columns()) {
+            int dot = column.indexOf('.');
+            String table = column.substring(0, dot);
+            selected.computeIfAbsent(table, ignored -> new LinkedHashSet<>()).add(column.substring(dot + 1));
+        }
+        return project(full, selected);
+    }
+
+    /** 只投影授权列。关联键在任一端不完整时，不返回该关联。 */
+    public SqlCatalogSnapshot project(SqlCatalogSnapshot full, Map<String, Set<String>> selected) {
+        Map<String, Map<String, String>> types = new LinkedHashMap<>();
+        for (Map.Entry<String, Set<String>> table : selected.entrySet()) {
+            String name = table.getKey();
+            if (!full.tables().getOrDefault(name, Set.of()).containsAll(table.getValue())) {
+                throw new IllegalArgumentException("目录范围无效。");
+            }
+            Map<String, String> visible = new LinkedHashMap<>();
+            for (String column : table.getValue()) {
+                visible.put(column, full.types().get(name).get(column));
+            }
+            types.put(name, visible);
+        }
+        List<SqlRelation> relations = new ArrayList<>();
+        for (SqlRelation relation : full.relations()) {
+            if (selected.getOrDefault(relation.sourceTable(), Set.of()).containsAll(relation.sourceColumns())
+                    && selected.getOrDefault(relation.targetTable(), Set.of()).containsAll(relation.targetColumns())) {
+                relations.add(relation);
+            }
+        }
+        return new SqlCatalogSnapshot(full.version(), full.ruleVersion(), full.schema(), selected, relations, types);
+    }
+
+    /** 目录漂移校验：发现列类型不一致时阻止后续 SQL 执行。 */
     public void verifyPhysical(SqlCatalogSnapshot snapshot) {
         Map<String,Map<String,String>> actual=new LinkedHashMap<>();
         for (Map<String,Object> c:mapper.physical(snapshot.schema())) {

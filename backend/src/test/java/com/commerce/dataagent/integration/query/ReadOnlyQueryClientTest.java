@@ -8,18 +8,19 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @EnabledIfEnvironmentVariable(named="COMMERCE_BUSINESS_IT",matches="true")
 class ReadOnlyQueryClientTest {
+    private static final int PORT = Integer.parseInt(System.getenv().getOrDefault("COMMERCE_BUSINESS_MYSQL_PORT", "13319"));
     private final ReadOnlyQueryClient client=new ReadOnlyQueryClient(true,
-        "jdbc:mysql://127.0.0.1:13319/commerce_query","commerce_query","query-test","commerce");
+        "jdbc:mysql://127.0.0.1:" + PORT + "/commerce_query","commerce_query","query-test","commerce");
 
     @Test void readsApprovedViewWithDecimalAndNeverFallsBackToWriter() {
         assertFalse(client.execute(new ValidatedSql("SELECT id,total_amount FROM q_orders ORDER BY id",List.of(),"commerce_query")).rows().isEmpty());
         assertThrows(IllegalStateException.class,()->new ReadOnlyQueryClient(true,
-            "jdbc:mysql://127.0.0.1:13319/commerce","commerce","commerce-test","commerce"));
+            "jdbc:mysql://127.0.0.1:" + PORT + "/commerce","commerce","commerce-test","commerce"));
         assertThrows(IllegalStateException.class,()->new ReadOnlyQueryClient(false,"","","","commerce").execute(
             new ValidatedSql("SELECT id FROM q_orders",List.of(),"commerce_query")));
     }
     @Test void rejectsAnAccountWithWriteGrantsEvenWhenUsernameDiffersFromWriter() {
-        ReadOnlyQueryClient misconfigured=new ReadOnlyQueryClient(true,"jdbc:mysql://127.0.0.1:13319/commerce_query","commerce","commerce-test","other-writer");
+        ReadOnlyQueryClient misconfigured=new ReadOnlyQueryClient(true,"jdbc:mysql://127.0.0.1:" + PORT + "/commerce_query","commerce","commerce-test","other-writer");
         assertThrows(IllegalStateException.class,()->misconfigured.execute(new ValidatedSql("SELECT id FROM q_orders",List.of(),"commerce_query")));
     }
     @Test void timesOutAndClosesTheSlowQuery() {
@@ -33,9 +34,9 @@ class ReadOnlyQueryClientTest {
         long start=System.nanoTime();
         assertThrows(IllegalStateException.class,()->client.execute(new ValidatedSql("SELECT SLEEP(10) AS deadline_probe",List.of(),"commerce_query"),250));
         assertTrue((System.nanoTime()-start)/1_000_000<2000);
-        try(java.sql.Connection connection=java.sql.DriverManager.getConnection("jdbc:mysql://127.0.0.1:13319/commerce","root","commerce-test-root");
+        try(java.sql.Connection connection=java.sql.DriverManager.getConnection("jdbc:mysql://127.0.0.1:" + PORT + "/commerce_query","commerce_query","query-test");
                 java.sql.Statement statement=connection.createStatement();
-                java.sql.ResultSet active=statement.executeQuery("SELECT COUNT(*) FROM information_schema.processlist WHERE USER='commerce_query' AND INFO LIKE '%deadline_probe%'")) {
+                java.sql.ResultSet active=statement.executeQuery("SELECT COUNT(*) FROM information_schema.processlist WHERE ID <> CONNECTION_ID() AND USER='commerce_query' AND INFO LIKE '%deadline_probe%'")) {
             assertTrue(active.next());assertEquals(0,active.getInt(1),"超时后服务器不能继续执行已取消查询");
         }
     }

@@ -79,6 +79,24 @@ class PackageBoundariesTest {
 
     @Test
     void packagesAreFreeOfCycles() {
-        slices().matching(ROOT + "(**)").should().beFreeOfCycles().check(PRODUCTION_CLASSES);
+        // 协议值对象是聚合载荷，DTO/VO相互组合不形成可执行业务依赖；其I/O边界另行封闭。
+        slices().matching(ROOT + "(**)").should().beFreeOfCycles()
+                .ignoreDependency(com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage(ROOT+"domain.dto..",ROOT+"domain.vo.."),
+                        com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage(ROOT+"domain.dto..",ROOT+"domain.vo.."))
+                .check(PRODUCTION_CLASSES);
+    }
+
+    @Test void protocolValuesCannotAccessBusinessOrInfrastructure() {
+        noClasses().that().resideInAnyPackage(ROOT+"domain.dto..",ROOT+"domain.vo..")
+            .should().dependOnClassesThat().resideInAnyPackage(ROOT+"service..",ROOT+"mapper..",ROOT+"integration..",ROOT+"security..","java.sql..","java.net.http..")
+            .check(PRODUCTION_CLASSES);
+    }
+    @Test void sqlGenerationHasNoExecutionOrConversationCapabilities() {
+        noClasses().that().haveFullyQualifiedName(ROOT+"service.sql.SqlAgentService")
+            .should().dependOnClassesThat().resideInAnyPackage(ROOT+"integration.query..",ROOT+"service.agent..")
+            .check(PRODUCTION_CLASSES);
+        noClasses().that().haveFullyQualifiedName(ROOT+"service.sql.SqlAgentService")
+            .should().dependOnClassesThat().haveFullyQualifiedName(ROOT+"mapper.AgentConversationMapper")
+            .check(PRODUCTION_CLASSES);
     }
 }

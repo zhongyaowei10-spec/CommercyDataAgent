@@ -23,6 +23,17 @@ public class SqlPolicy {
     private static final Set<String> WINDOWS=Set.of("ROW_NUMBER","RANK","DENSE_RANK","LAG","LEAD","FIRST_VALUE","LAST_VALUE","SUM","COUNT","AVG","MIN","MAX");
 
     public ValidatedSql validate(String sql,SqlCatalogSnapshot catalog,List<Object> parameters) {
+        Inspection inspection = inspect(sql, catalog, parameters);
+        if (inspection.defect() != null) {
+            throw fail("SQL未通过结构或参数检查。");
+        }
+        return inspection.validated();
+    }
+
+    /** 有局部错误时只给出列名和错误类型，不产生可执行 SQL。 */
+    public record Inspection(Set<String> outputs, ValidatedSql validated, SqlDefect defect) { }
+
+    public Inspection inspect(String sql, SqlCatalogSnapshot catalog, List<Object> parameters) {
         if (sql==null || sql.isBlank() || sql.length()>24000 || parameters==null || parameters.size()>200
                 || sql.contains("/*") || sql.contains("--") || sql.contains("#") || sql.contains("@")) { throw fail("SQL长度、注释或变量不符合只读策略。"); }
         try {
@@ -32,8 +43,14 @@ public class SqlPolicy {
             if (!(statement instanceof Select select)) { throw fail("仅支持单条只读SELECT。"); }
             Check check=new Check(catalog,parameters);
             Source output=check.select(select,null,new LinkedHashMap<>(),0);
-            if (check.parameters!=parameters.size()) { throw fail("SQL绑定参数数量不一致。"); }
-            return new ValidatedSql(select.toString(),parameters,catalog.schema(),output.columns().keySet());
+            if (check.parameters != parameters.size()) {
+                check.defect = SqlDefect.BIND_COUNT;
+            }
+            Set<String> names = output.columns().keySet();
+            if (check.defect != null) {
+                return new Inspection(names, null, check.defect);
+            }
+            return new Inspection(names, new ValidatedSql(select.toString(), parameters, catalog.schema(), names), null);
         } catch (IllegalArgumentException invalid) { throw invalid; }
         catch (Exception invalid) { throw fail("SQL语法无效或不受支持。"); }
     }
@@ -58,6 +75,7 @@ public class SqlPolicy {
     private static final class Check {
         final SqlCatalogSnapshot catalog;
         final List<Object> values;
+        SqlDefect defect;
         int parameters;
         int nodes;
         Check(SqlCatalogSnapshot catalog,List<Object> values) { this.catalog=catalog; this.values=values; }
@@ -182,6 +200,14 @@ public class SqlPolicy {
                         return source.columns().get(name);
                     }
                 }
+                // 只接受单一来源且能反查到同一授权列的原表名，不能猜测未知别名。
+                if (scope.parent == null && scope.sources.size() == 1) {
+                    Origin origin = scope.sources.values().iterator().next().columns().get(name);
+                    if (origin != null && origin.table().equals(key)) {
+                        defect = SqlDefect.ALIAS_REFERENCE;
+                        return origin;
+                    }
+                }
                 throw fail("引用未知表别名。");
             }
             if (outputAllowed && scope.outputs.contains(name)) { return null; }
@@ -196,12 +222,34 @@ public class SqlPolicy {
             throw fail("引用未知或未授权列。");
         }
 
+        private void checkBinding(Origin origin, JdbcParameter parameter) {
+            Integer position = parameter.getIndex();
+            if (origin == null || position == null || position < 1 || position > values.size()) {
+                return;
+            }
+            String type = catalog.types().getOrDefault(origin.table(), Map.of()).get(origin.column());
+            Object value = values.get(position - 1);
+            if (type != null && Set.of("bigint", "int", "integer", "smallint").contains(type.toLowerCase(Locale.ROOT))
+                    && value instanceof String text) {
+                long parsed = Long.parseLong(text);
+                if (!Long.toString(parsed).equals(text)) {
+                    throw fail("整数参数无法无损转换。");
+                }
+                defect = SqlDefect.BIND_TYPE;
+            }
+        }
+
         void expression(Expression e,Scope scope,Map<String,Source> ctes,int depth,boolean outputAllowed) {
             if (e==null) { return; }
             if (depth>12 || ++nodes>3000) { throw fail("表达式复杂度超出限制。"); }
             if (e instanceof Column c) { resolve(c,scope,outputAllowed); return; }
             if (e instanceof JdbcParameter p) {
-                if (p.getIndex()!=null && p.getIndex()>values.size()) { throw fail("缺少绑定参数。"); }
+                if (p.isUseFixedIndex()) {
+                    throw fail("不支持编号占位符。");
+                }
+                if (p.getIndex() != null && p.getIndex() > values.size()) {
+                    defect = SqlDefect.BIND_COUNT;
+                }
                 parameters++; return;
             }
             if (e instanceof LongValue || e instanceof DoubleValue || e instanceof NullValue) { return; }
@@ -209,12 +257,22 @@ public class SqlPolicy {
             if (e instanceof Select nested) { select(nested,scope,ctes,depth+1); return; }
             if (e instanceof BinaryExpression binary && BINARY.contains(e.getClass().getSimpleName())) {
                 expression(binary.getLeftExpression(),scope,ctes,depth+1,outputAllowed);
-                expression(binary.getRightExpression(),scope,ctes,depth+1,outputAllowed); return;
+                expression(binary.getRightExpression(),scope,ctes,depth+1,outputAllowed);
+                if (binary instanceof EqualsTo && binary.getLeftExpression() instanceof Column column
+                        && binary.getRightExpression() instanceof JdbcParameter parameter) {
+                    checkBinding(resolve(column, scope, outputAllowed), parameter);
+                }
+                return;
             }
             if (e instanceof Function f) {
                 String name=f.getName().toUpperCase(Locale.ROOT);
                 if (!FUNCTIONS.contains(name)) { throw fail("函数不在只读白名单内。"); }
                 noOptions(f,"getAttribute","getKeep","getHavingClause","getNamedParameters","getOrderByElements","getLimit");
+                int arity = f.getParameters() == null ? 0 : f.getParameters().size();
+                if (("ROUND".equals(name) && (arity < 1 || arity > 2))
+                        || ("ABS".equals(name) && arity != 1)) {
+                    defect = SqlDefect.SQL_SYNTAX;
+                }
                 if (f.getParameters()!=null) {
                     int index=0;
                     for (Object raw:f.getParameters()) {

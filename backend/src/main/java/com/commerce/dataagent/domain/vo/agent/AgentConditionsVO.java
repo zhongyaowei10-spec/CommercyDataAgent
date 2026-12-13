@@ -9,6 +9,8 @@ import lombok.Setter;
 public class AgentConditionsVO {
     /** 指标标识，关联当前规则版本中的指标定义。 */
     private String metric;
+    /** 实际采用的授权业务筛选，不包含SQL片段。 */
+    private java.util.List<com.commerce.dataagent.domain.dto.sql.SqlTaskFilter> filters = new java.util.ArrayList<>();
     /** 统计区间起点，UTC 时刻，包含该时刻。 */
     private java.time.Instant rangeStart;
     /** 统计区间终点，UTC 时刻，不包含该时刻。 */

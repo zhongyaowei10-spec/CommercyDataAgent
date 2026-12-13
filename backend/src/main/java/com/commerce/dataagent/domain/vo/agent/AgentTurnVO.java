@@ -9,10 +9,24 @@ import lombok.Setter;
 public class AgentTurnVO {
     /** 本轮固定的 SQL 元数据目录版本，区别于知识规则版本。 */
     private String schemaVersion;
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private String comparisonSql;
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private java.util.List<Object> comparisonParameters;
+    private com.commerce.dataagent.domain.dto.sql.SqlResult comparisonResult;
     /** SQL 本轮固定的业务统计截止时刻；重试沿用原值。 */
     private java.time.Instant sqlAsOf;
     /** 带占位符的 SQL 文本，业务值通过参数绑定。 */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     private String sql;
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private java.util.List<Object> sqlParameters;
+    private Integer protocolVersion;
+    private com.commerce.dataagent.domain.dto.agent.ChatIntent intent;
+    private com.commerce.dataagent.domain.dto.agent.ChatAction action;
+    private com.commerce.dataagent.domain.dto.agent.OutputPreference outputPreference;
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private com.commerce.dataagent.domain.dto.agent.ExecutionStatus executionStatus;
     /** 本次查询采用的计算口径说明，不能代替服务端校验。 */
     private String calculation;
     /** 实际只读查询取得的列、数据行和执行元数据。 */

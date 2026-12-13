@@ -19,6 +19,14 @@ import org.springframework.stereotype.Component;
 @Component
 public class PublishedMetricPolicy {
     public void validate(SqlCandidate candidate,List<AnalyticsRule> rules) {
+        if (inspect(candidate, rules) != null) {
+            reject();
+        }
+    }
+
+    /** 延后报告可纠正的偏差，继续证明过滤、来源、维度和其他指标。 */
+    public SqlDefect inspect(SqlCandidate candidate, List<AnalyticsRule> rules) {
+        SqlDefect defect = null;
         try {
             Select parsed=(Select)CCJSqlParserUtil.parse(candidate.getSql());
             if (!(parsed instanceof PlainSelect select) || select.getWithItemsList()!=null || select.getHaving()!=null) { reject(); }
@@ -27,7 +35,7 @@ public class PublishedMetricPolicy {
             source(select.getFromItem(),aliases,tables);
             if (select.getJoins()!=null) { for (Join join:select.getJoins()) { source(join.getRightItem(),aliases,tables); } }
             if (!tables.contains("q_order_events") || !Set.of("q_order_events","q_orders","q_order_items").containsAll(tables)) { reject(); }
-            Map<String,Object> predicates=new LinkedHashMap<>();predicates(select.getWhere(),aliases,candidate.getParameters(),predicates);
+            Map<String,Object> predicates=new LinkedHashMap<>();predicates(select.getWhere(),aliases,SqlParameters.bind(candidate.getParameters()),predicates);
             Map<String,Expression> outputs=new LinkedHashMap<>();
             for (SelectItem<?> item:select.getSelectItems()) {
                 if (item.getAlias()==null) { reject(); }
@@ -49,22 +57,38 @@ public class PublishedMetricPolicy {
                 expected.put(time+">=",check.getStart());expected.put(time+"<",check.getEnd());
                 filter(expected,"q_order_items.sku_id=",check.getSkuId(),rule.getSkuFilter());
                 filter(expected,"q_order_items.category_id=",check.getCategoryId(),rule.getCategoryFilter());
-                if (!samePredicates(predicates,expected)) { reject(); }
+                if (!samePredicates(predicates, expected)) {
+                    String alternate = time.equals("q_orders.created_at") ? "q_order_events.occurred_at" : "q_orders.created_at";
+                    Map<String, Object> alternative = new LinkedHashMap<>(expected);
+                    alternative.remove(time + ">=");
+                    alternative.remove(time + "<");
+                    alternative.put(alternate + ">=", check.getStart());
+                    alternative.put(alternate + "<", check.getEnd());
+                    if (!samePredicates(predicates, alternative)) {
+                        reject();
+                    }
+                    defect = SqlDefect.METRIC_TIME_FIELD;
+                }
                 String column=norm(check.getColumn());Expression value=outputs.get(column);
                 if (value==null || !expectedOutputs.add(column)) { reject(); }
-                aggregate(value,rule,aliases,tables.contains("q_order_items"),!group.equals("TOTAL") || check.getSkuId()!=null || check.getCategoryId()!=null || rule.getSkuFilter()!=null || rule.getCategoryFilter()!=null);
+                boolean needsItems = !group.equals("TOTAL") || check.getSkuId() != null || check.getCategoryId() != null
+                        || rule.getSkuFilter() != null || rule.getCategoryFilter() != null;
+                if (!aggregate(value, rule, aliases, tables.contains("q_order_items"), needsItems)) {
+                    defect = SqlDefect.METRIC_AGGREGATION;
+                }
                 if (!group.equals("TOTAL")) {
                     expectedOutputs.add("dimension");Expression dimension=outputs.get("dimension");
                     if (dimension==null || select.getGroupBy()==null || select.getGroupBy().getGroupByExpressionList()==null
                             || select.getGroupBy().getGroupByExpressionList().size()!=1) { reject(); }
-                    dimension(dimension,group,time,aliases,candidate.getParameters());
+                    dimension(dimension,group,time,aliases,SqlParameters.bind(candidate.getParameters()));
                     Expression by=(Expression)select.getGroupBy().getGroupByExpressionList().getFirst();
                     if (!(by instanceof Column c && (c.getTable()==null || c.getTable().getName()==null) && norm(c.getColumnName()).equals("dimension"))) {
-                        dimension(by,group,time,aliases,candidate.getParameters());
+                        dimension(by,group,time,aliases,SqlParameters.bind(candidate.getParameters()));
                     }
                 } else if (select.getGroupBy()!=null) { reject(); }
             }
             if (expectedOutputs.isEmpty() || !expectedOutputs.equals(outputs.keySet())) { reject(); }
+            return defect;
         } catch (IllegalArgumentException rejected) { throw rejected; }
         catch (Exception unsupported) { throw new IllegalArgumentException("该指标SQL结构无法证明符合已发布口径。"); }
     }
@@ -107,7 +131,7 @@ public class PublishedMetricPolicy {
         try { return Instant.parse(text); }
         catch (java.time.format.DateTimeParseException local) { return LocalDateTime.parse(text.replace(' ','T')).toInstant(ZoneOffset.UTC); }
     }
-    private void aggregate(Expression expression,AnalyticsRule rule,Map<String,String> aliases,boolean items,boolean needsItems) {
+    private boolean aggregate(Expression expression,AnalyticsRule rule,Map<String,String> aliases,boolean items,boolean needsItems) {
         if (expression instanceof Function coalesce && coalesce.getName().equalsIgnoreCase("COALESCE")) {
             if (coalesce.getParameters()==null || coalesce.getParameters().size()!=2 || !(coalesce.getParameters().get(1) instanceof LongValue zero) || zero.getValue()!=0) { reject(); }
             expression=(Expression)coalesce.getParameters().getFirst();
@@ -115,8 +139,10 @@ public class PublishedMetricPolicy {
         if (!(expression instanceof Function)) { reject(); }
         Function f=(Function)expression;
         String expected="COUNT_DISTINCT".equals(rule.getAggregation()) ? "COUNT" : rule.getAggregation();
-        if (!f.getName().equalsIgnoreCase(expected) || f.isDistinct()!=rule.getAggregation().equals("COUNT_DISTINCT")
-                || f.getParameters()==null || f.getParameters().size()!=1) { reject(); }
+        if (!Set.of("SUM", "COUNT", "AVG", "MIN", "MAX").contains(f.getName().toUpperCase(Locale.ROOT))
+                || f.getParameters() == null || f.getParameters().size() != 1) {
+            reject();
+        }
         Expression arg=(Expression)f.getParameters().getFirst();String field=rule.getValueField();
         if (needsItems && !items) { reject(); }
         if (field.equals("LINE_AMOUNT")) {
@@ -132,6 +158,7 @@ public class PublishedMetricPolicy {
             if (!Set.of("q_orders.id","q_order_events.order_id","q_order_items.order_id").contains(columnExpression(arg,aliases))) { reject(); }
             if (!items && !"COUNT_DISTINCT".equals(rule.getAggregation())) { reject(); }
         } else { reject(); }
+        return f.getName().equalsIgnoreCase(expected) && f.isDistinct() == "COUNT_DISTINCT".equals(rule.getAggregation());
     }
     private void dimension(Expression expression,String group,String time,Map<String,String> aliases,List<Object> parameters) {
         if (group.equals("CATEGORY") || group.equals("SKU")) {

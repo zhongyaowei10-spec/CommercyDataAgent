@@ -1,102 +1,43 @@
 package com.commerce.dataagent.service.agent;
-
-import com.alibaba.cloud.ai.graph.CompiledGraph;
-import com.commerce.dataagent.config.AgentGraphConfiguration;
 import com.commerce.dataagent.domain.dto.agent.*;
-import com.commerce.dataagent.domain.rule.agent.*;
-import com.commerce.dataagent.domain.rule.analytics.AnalyticsTimeRanges;
-import com.commerce.dataagent.domain.entity.AnalyticsRule;
-import com.commerce.dataagent.domain.vo.AnalyticsDashboardVO;
-import com.commerce.dataagent.integration.chat.AgentIntentModel;
+import com.commerce.dataagent.domain.entity.AgentConversation;
 import com.commerce.dataagent.mapper.*;
-import com.commerce.dataagent.service.analytics.AnalyticsService;
-import java.math.BigDecimal;
+import com.commerce.dataagent.service.sql.SqlAuditService;
+import com.commerce.dataagent.domain.rule.agent.*;
 import java.time.*;
 import java.util.*;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.core.context.SecurityContextHolder;
-import static org.mockito.Mockito.*;
+import tools.jackson.databind.json.JsonMapper;
 import static org.junit.jupiter.api.Assertions.*;
-
+import static org.mockito.Mockito.*;
 class AgentWorkflowTest {
-    private final AnalyticsMapper mapper = mock(AnalyticsMapper.class);
-    private final AnalyticsService analytics = mock(AnalyticsService.class);
-    private final AgentIntentModel model = mock(AgentIntentModel.class);
-    private final AgentKnowledgeService knowledge = mock(AgentKnowledgeService.class);
-    private final Clock clock = Clock.fixed(Instant.parse("2026-12-11T04:00:00Z"), ZoneOffset.UTC);
-
-    @AfterEach void clear() { SecurityContextHolder.clearContext(); }
-
-    @Test
-    void queryPinsVersionAndZeroIsSuccessWhileExplanationAndMissingDataSkipQuery() throws Exception {
-        CompiledGraph graph = graph();
-        for (String intent : List.of("QUERY", "EXPLAIN", "CLARIFY")) {
-            when(model.parse(anyString(), any(), anyList())).thenReturn(candidate(intent, "paidAmount"));
-            AgentRunState result = AgentGraphConfiguration.invoke(graph, input());
-            assertEquals(RouteDecision.valueOf(intent), result.getRoute());
-            assertEquals("QUERY".equals(intent) ? "V1" : "V2", result.getReleaseVersion());
-            assertEquals("saveTurn", result.getPath().getLast());
-        }
-        verify(analytics, times(1)).queryAtVersion(any(), eq("V1"));
-        when(model.parse(anyString(), any(), anyList())).thenReturn(candidate("QUERY", "conversionRate"));
-        assertEquals(RouteDecision.MISSING_DATA, AgentGraphConfiguration.invoke(graph, input()).getRoute());
-        verifyNoMoreInteractions(analytics);
+    @Test void successfulGenerationConfirmsConditionsAndClarificationPreservesPreference() {
+        AgentConversationMapper mapper=mock(AgentConversationMapper.class);SqlAuditService audit=mock(SqlAuditService.class);
+        AgentConversation conversation=new AgentConversation();conversation.setRunToken("run");conversation.setConfirmedJson("{}");conversation.setPendingJson("[]");
+        when(mapper.lockOwned(1,2)).thenReturn(conversation);when(mapper.complete(anyLong(),anyString(),anyString(),any(),anyString())).thenReturn(1);
+        AgentPersistenceService persistence=new AgentPersistenceService(mapper,audit);
+        AgentRunState run=new AgentRunState();run.setProtocolVersion(1);run.setConversationId(1);run.setOwnerId(2);run.setRunId("run");run.setReleaseVersion("V1");run.setSqlAsOf(Instant.now());
+        run.setRoute(RouteDecision.SQL_GENERATED);run.setOutputPreference(new OutputPreference(true,false,PreferenceSource.UI));
+        AgentConditions conditions=new AgentConditions();conditions.setMetric("paidAmount");conditions.setCategoryId(1L);run.setResolved(conditions);
+        persistence.save(run);
+        verify(mapper).complete(eq(1L),eq("run"),contains("paidAmount"),isNull(),eq("[]"));
+        clearInvocations(mapper);run.setRoute(RouteDecision.CLARIFY);run.setPendingFields(List.of("time"));persistence.save(run);
+        verify(mapper).complete(eq(1L),eq("run"),eq("{}"),argThat(value->value.contains("preference") && value.contains("returnQueryResult")),eq("[\"time\"]"));
     }
-
-    @Test
-    void modelAndDatabaseFailuresAreRetryableAndNeverPresentedAsZero() throws Exception {
-        CompiledGraph graph = graph();
-        when(model.parse(anyString(), any(), anyList())).thenThrow(new IllegalStateException("private vendor content"));
-        AgentRunState failed = AgentGraphConfiguration.invoke(graph, input());
-        assertEquals(RouteDecision.RETRYABLE_FAILURE, failed.getRoute());
-        assertNull(failed.getDashboard());
-        verifyNoInteractions(analytics);
-        doReturn(candidate("QUERY", "paidAmount")).when(model).parse(anyString(), any(), anyList());
-        when(analytics.queryAtVersion(any(), anyString())).thenThrow(new org.springframework.dao.QueryTimeoutException("secret sql"));
-        failed = AgentGraphConfiguration.invoke(graph, input());
-        assertEquals(RouteDecision.RETRYABLE_FAILURE, failed.getRoute());
-        assertEquals("saveTurn", failed.getPath().getLast());
-        assertFalse(failed.getMessage().contains("secret"));
+    @Test void chatAndExplanationDoNotOverwriteConfirmedOrPendingBusinessState() {
+        AgentConversationMapper mapper=mock(AgentConversationMapper.class);AgentConversation c=new AgentConversation();c.setRunToken("run");c.setConfirmedJson("confirmed");c.setDraftJson("pending");c.setPendingJson("[]");
+        when(mapper.lockOwned(1,2)).thenReturn(c);when(mapper.complete(anyLong(),anyString(),anyString(),any(),anyString())).thenReturn(1);
+        SqlAuditService audit=mock(SqlAuditService.class);AgentPersistenceService persistence=new AgentPersistenceService(mapper,audit);
+        AgentRunState run=new AgentRunState();run.setProtocolVersion(1);run.setConversationId(1);run.setOwnerId(2);run.setRunId("run");run.setRoute(RouteDecision.CHAT);
+        persistence.save(run);verify(mapper).complete(1,"run","confirmed","pending","[]");verifyNoInteractions(audit);
     }
-
-    @Test
-    void unauthorizedGraphInvocationStopsBeforeKnowledgeModelAndQuery() throws Exception {
-        CompiledGraph graph = graph();
-        SecurityContextHolder.clearContext();
-        assertThrows(Exception.class, () -> AgentGraphConfiguration.invoke(graph, input()));
-        verifyNoInteractions(model, knowledge, analytics);
-    }
-
-    private CompiledGraph graph() throws Exception {
-        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
-                "operator-a", "", List.of(new SimpleGrantedAuthority("ROLE_OPERATOR"))));
-        when(mapper.activeVersion()).thenReturn("V1", "V2");
-        AnalyticsRule rule = new AnalyticsRule();
-        rule.setMetricId("paidAmount"); rule.setLabel("实付金额");
-        when(mapper.rules(anyString())).thenReturn(List.of(rule));
-        AnalyticsDashboardVO dashboard = new AnalyticsDashboardVO();
-        dashboard.setRuleVersion("V1");
-        dashboard.setMetrics(Map.of("paidAmount", BigDecimal.ZERO));
-        when(analytics.queryAtVersion(any(), anyString())).thenReturn(dashboard);
-        AgentKnowledgeService evidence = new AgentKnowledgeService(mock(KnowledgeMapper.class), null);
-        return AgentGraphConfiguration.compile(new LoadContextService(mapper)::apply,
-                new RetrieveKnowledgeService(knowledge)::apply, new ParseIntentService(model)::apply,
-                new ValidateRouteService(new AgentRoutingRules(new AnalyticsTimeRanges(clock)), mapper, mock(AgentFilterMapper.class))::apply,
-                new ExecuteQueryService(analytics, mapper)::apply,
-                new ComposeAnswerService(mapper, mock(KnowledgeMapper.class), evidence)::apply, s -> {});
-    }
-    private AgentRunState input() {
-        AgentRunState state = new AgentRunState();
-        state.setOwnerName("operator-a"); state.setQuestion("本周实付金额");
-        return state;
-    }
-    private AgentIntentCandidate candidate(String intent, String metric) {
-        AgentIntentCandidate candidate = new AgentIntentCandidate();
-        candidate.setIntent(intent); candidate.setMetric(metric); candidate.setPeriod("THIS_WEEK");
-        candidate.setOverrides(List.of("metric", "time"));
-        return candidate;
+    @Test void explicitClearAndNewTopicOnlyRetainApplicableConditions() {
+        AnalyticsMapper analytics=mock(AnalyticsMapper.class);when(analytics.activeVersion()).thenReturn("V1");Clock clock=Clock.systemUTC();
+        ResolveTaskService service=new ResolveTaskService(analytics,mock(AgentFilterMapper.class),new AgentRoutingRules(new com.commerce.dataagent.domain.rule.analytics.AnalyticsTimeRanges(clock)),clock);
+        AgentRunState run=new AgentRunState();run.setStartedAt(clock.instant());run.getConfirmed().setMetric("paidAmount");run.getConfirmed().setCategoryId(1L);
+        ChatIntentResult intent=new ChatIntentResult();intent.setProtocolVersion(1);intent.setIntent(ChatIntent.BUSINESS);intent.setAction(ChatAction.QUERY);intent.setQuestion("不限制品类");intent.setTextOutputPreference(TextOutputPreference.AUTO);
+        intent.getConditionPatch().setClearedFields(List.of("category"));run.setChatIntent(intent);
+        service.apply(run);assertNull(run.getResolved().getCategoryId());assertEquals("paidAmount",run.getResolved().getMetric());
+        intent.getConditionPatch().setNewTopic(true);service.apply(run);assertNull(run.getResolved().getMetric());assertNull(run.getResolved().getCategoryId());
     }
 }

@@ -1,4 +1,5 @@
 package com.commerce.dataagent.service.agent;
+import com.commerce.dataagent.service.sql.SqlKnowledgeService;
 
 import com.commerce.dataagent.domain.dto.agent.AgentRunState;
 import com.commerce.dataagent.domain.entity.KnowledgeEntry;
@@ -10,7 +11,7 @@ import org.junit.jupiter.api.Test;
 import static org.mockito.Mockito.*;
 import static org.junit.jupiter.api.Assertions.*;
 
-class AgentKnowledgeServiceTest {
+class SqlKnowledgeServiceTest {
     @Test
     void preparedActiveIndexWithCurrentEmbeddingIdentityTakesPrecedenceOverOldCandidateBuild() {
         KnowledgeMapper mapper = mock(KnowledgeMapper.class);
@@ -24,7 +25,7 @@ class AgentKnowledgeServiceTest {
         when(mapper.releaseIndex("V2", "current", 64)).thenReturn(current);
         when(index.search(current, "近义问法", null, 8)).thenReturn(List.of());
         AgentRunState run = new AgentRunState(); run.setQuestion("近义问法"); run.setReleaseVersion("V2");
-        new AgentKnowledgeService(mapper, index).recall(run);
+        new SqlKnowledgeService(mapper, index).recall(run);
         verify(index).search(current, "近义问法", null, 8);
         verify(index, never()).search(eq(old), anyString(), any(), anyInt());
         assertFalse(run.getRetrievalFailed());
@@ -45,7 +46,7 @@ class AgentKnowledgeServiceTest {
         when(index.search(build, "付款金额", null, 8)).thenThrow(new IllegalStateException("timeout"));
         AgentRunState state = new AgentRunState();
         state.setReleaseVersion("V1"); state.setQuestion("付款金额");
-        new AgentKnowledgeService(mapper, index).recall(state);
+        new SqlKnowledgeService(mapper, index).recall(state);
         assertTrue(state.getRetrievalFailed());
         assertEquals("paidAmount", state.getExactMetric());
         assertEquals("EXACT_ALIAS", state.getEvidence().getFirst().getSource());

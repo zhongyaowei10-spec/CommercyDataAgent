@@ -3,8 +3,11 @@ package com.commerce.dataagent.service.agent;
 import com.commerce.dataagent.domain.dto.agent.*;
 import com.commerce.dataagent.domain.entity.AgentConversation;
 import com.commerce.dataagent.domain.entity.AgentTurn;
+import com.commerce.dataagent.domain.rule.agent.AgentFailureMessage;
 import com.commerce.dataagent.mapper.AgentConversationMapper;
 import java.util.Objects;
+import com.commerce.dataagent.domain.dto.sql.SqlLoopState;
+import tools.jackson.databind.node.ObjectNode;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -51,20 +54,23 @@ public class AgentPersistenceService {
         turn.setReleaseVersion(run.getReleaseVersion());
         turn.setStatus(run.getRoute().name());
         turn.setDurationMs(run.getDurationMs());
-        turn.setSnapshotJson(json.writeValueAsString(run));
+        turn.setSnapshotJson(snapshot(run));
         mapper.insertTurn(turn);
         run.setTurnId(turn.getId());
-        if (run.getSqlMode()) { audit.save(run); }
+        if (run.getReleaseVersion()!=null && run.getSqlAsOf()!=null && run.getChatIntent()!=null
+                && (run.getChatIntent().getAction()==ChatAction.QUERY || run.getChatIntent().getAction()==ChatAction.GENERATE_SQL)) { audit.save(run); }
         String confirmed = conversation.getConfirmedJson();
         String draft = conversation.getDraftJson();
         String pending = conversation.getPendingJson();
-        if (!run.getSqlMode() && !run.getTrial() && run.getRoute() == RouteDecision.QUERY) {
+        if (!run.getTrial() && (run.getRoute() == RouteDecision.QUERY || run.getRoute() == RouteDecision.SQL_GENERATED)) {
             confirmed = json.writeValueAsString(run.getResolved());
             draft = null;
             pending = "[]";
-        } else if (!run.getSqlMode() && !run.getTrial() && run.getRoute() == RouteDecision.CLARIFY) {
+        } else if (!run.getTrial() && run.getRoute() == RouteDecision.CLARIFY && run.getFailureCode() == null) {
+            // 版本失效等终止提示不能覆盖会话内等待用户补充的任务。
             AgentConditions unresolved = run.getDraft() == null ? run.getConfirmed() : run.getDraft();
-            draft = json.writeValueAsString(run.getResolved() == null ? unresolved : run.getResolved());
+            ConversationDraft task=new ConversationDraft();task.setConditions(run.getResolved() == null ? unresolved : run.getResolved());task.setPreference(run.getOutputPreference());
+            draft = json.writeValueAsString(task);
             pending = json.writeValueAsString(run.getPendingFields());
         }
         // 失败、缺数据和解释不污染已确认条件；重试创建独立轮次且受 retry_of 唯一约束。
@@ -72,5 +78,65 @@ public class AgentPersistenceService {
         if (completed != 1) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "会话状态已变化。");
         }
+    }
+
+    /** 只投影历史展示、显式重试和审计用到的字段，图内任务和原始模型响应不参与序列化。 */
+    private String snapshot(AgentRunState run) {
+        ObjectNode saved = json.createObjectNode();
+        saved.set("protocolVersion", json.valueToTree(run.getProtocolVersion()));
+        saved.put("runId", run.getRunId());
+        saved.put("conversationId", run.getConversationId());
+        saved.put("question", run.getQuestion());
+        saved.put("trial", run.getTrial());
+        saved.put("sqlMode", run.getSqlMode());
+        saved.set("retryOf", json.valueToTree(run.getRetryOf()));
+        saved.set("startedAt", json.valueToTree(run.getStartedAt()));
+        saved.put("durationMs", run.getDurationMs());
+        saved.put("releaseVersion", run.getReleaseVersion());
+        saved.put("schemaVersion", run.getSchemaVersion());
+        saved.set("sqlAsOf", json.valueToTree(run.getSqlAsOf()));
+        saved.set("request", json.valueToTree(run.getRequest()));
+        saved.set("chatIntent", json.valueToTree(run.getChatIntent()));
+        saved.set("confirmed", json.valueToTree(run.getConfirmed()));
+        saved.set("draft", json.valueToTree(run.getDraft()));
+        saved.set("resolved", json.valueToTree(run.getResolved()));
+        saved.set("pendingFields", json.valueToTree(run.getPendingFields()));
+        saved.set("pendingPreference", json.valueToTree(run.getPendingPreference()));
+        saved.set("outputPreference", json.valueToTree(run.getOutputPreference()));
+        saved.set("route", json.valueToTree(run.getRoute()));
+        saved.set("executionStatus", json.valueToTree(run.getExecutionStatus()));
+        saved.set("path", json.valueToTree(run.getPath()));
+        saved.put("failureCode", run.getFailureCode());
+        String message = run.getMessage();
+        if (run.getRoute() == RouteDecision.RETRYABLE_FAILURE) {
+            message = AgentFailureMessage.forCode(run.getFailureCode());
+        }
+        saved.put("message", message);
+        saved.set("dashboard", json.valueToTree(run.getDashboard()));
+        saved.set("evidence", json.valueToTree(run.getEvidence()));
+
+        // 已校验查询即使执行超时也保留内部审计，不能由原始候选补齐 SQL 或参数。
+        if (run.getValidatedSql() != null) {
+            saved.set("validatedSql", json.valueToTree(run.getValidatedSql()));
+            saved.set("comparisonSql", json.valueToTree(run.getComparisonSql()));
+            saved.set("sqlResult", json.valueToTree(run.getSqlResult()));
+            saved.set("comparisonResult", json.valueToTree(run.getComparisonResult()));
+            boolean success = run.getRoute() == RouteDecision.QUERY || run.getRoute() == RouteDecision.SQL_GENERATED;
+            if (success && run.getSqlCandidate() != null && run.getSqlCandidate().getCalculation() != null) {
+                saved.putObject("sqlCandidate").put("calculation", run.getSqlCandidate().getCalculation());
+            }
+        }
+        SqlLoopState loop = run.getSqlLoopState();
+        ObjectNode summary = saved.putObject("sqlLoopState");
+        summary.put("modelCallCount", loop.getModelCallCount());
+        summary.put("generationCount", loop.getGenerationCount());
+        summary.put("toolRoundCount", loop.getToolRoundCount());
+        summary.put("toolCallCount", loop.getToolCallCount());
+        summary.put("repairCount", loop.getRepairCount());
+        summary.put("lastValidationCode", loop.getLastValidationCode());
+        summary.set("lastValidationTarget", json.valueToTree(loop.getLastValidationTarget()));
+        summary.put("terminationReason", loop.getTerminationReason());
+        saved.putObject("sqlToolState").set("toolCallRecords", json.valueToTree(run.getSqlToolState().getToolCallRecords()));
+        return json.writeValueAsString(saved);
     }
 }

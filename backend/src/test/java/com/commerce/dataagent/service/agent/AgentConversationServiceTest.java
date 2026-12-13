@@ -31,6 +31,21 @@ class AgentConversationServiceTest {
         assertThrows(AccessDeniedException.class, () -> service.retry(1, 1));
         verifyNoInteractions(persistence);
     }
+    @Test void retryKeepsOriginalCutoffEvenWhenIntentFailedBeforeBusinessResolution() {
+        login("operator-a","OPERATOR");
+        AgentConversationMapper mapper=mock(AgentConversationMapper.class);AgentPersistenceService persistence=mock(AgentPersistenceService.class);
+        when(mapper.ownerId("operator-a")).thenReturn(7L);
+        com.commerce.dataagent.domain.entity.AgentConversation conversation=new com.commerce.dataagent.domain.entity.AgentConversation();conversation.setId(1L);conversation.setConfirmedJson("{}");conversation.setPendingJson("[]");
+        when(mapper.owned(1,7)).thenReturn(conversation);when(persistence.claim(eq(1L),eq(7L),anyString())).thenReturn(conversation);
+        com.commerce.dataagent.domain.dto.agent.AgentRunState previous=new com.commerce.dataagent.domain.dto.agent.AgentRunState();
+        java.time.Instant cutoff=java.time.Instant.parse("2026-12-11T04:00:00Z");previous.setStartedAt(cutoff);
+        com.commerce.dataagent.domain.entity.AgentTurn original=new com.commerce.dataagent.domain.entity.AgentTurn();original.setId(10L);original.setQuestion("本周实付");original.setStatus("RETRYABLE_FAILURE");original.setSnapshotJson(tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(previous));
+        when(mapper.turn(1,10)).thenReturn(original);
+        com.commerce.dataagent.domain.entity.AgentTurn result=new com.commerce.dataagent.domain.entity.AgentTurn();result.setId(20L);result.setSnapshotJson("{}");when(mapper.turn(1,20)).thenReturn(result);
+        java.util.concurrent.atomic.AtomicReference<java.time.Instant> actual=new java.util.concurrent.atomic.AtomicReference<>();
+        AgentConversationService service=new AgentConversationService(mapper,persistence,state->{actual.set(state.getSqlAsOf());state.setTurnId(20L);return state;},Clock.systemUTC());
+        service.retry(1,10);assertEquals(cutoff,actual.get());
+    }
     private void login(String name, String role) {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(name, "",
                 List.of(new SimpleGrantedAuthority("ROLE_" + role))));

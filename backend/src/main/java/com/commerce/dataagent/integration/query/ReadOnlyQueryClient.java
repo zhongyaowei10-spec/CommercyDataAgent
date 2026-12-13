@@ -2,6 +2,7 @@ package com.commerce.dataagent.integration.query;
 
 import com.commerce.dataagent.domain.dto.sql.*;
 import java.math.BigDecimal;
+import com.commerce.dataagent.integration.SqlDeadline;
 import java.nio.charset.StandardCharsets;
 import java.sql.*;
 import java.time.Instant;
@@ -21,7 +22,6 @@ public class ReadOnlyQueryClient {
     private final String username;
     private final String password;
     private final Semaphore permits=new Semaphore(4);
-    private final ScheduledExecutorService deadlines=Executors.newSingleThreadScheduledExecutor(task->{ Thread thread=new Thread(task,"sql-deadline");thread.setDaemon(true);return thread; });
     private final JsonMapper json=JsonMapper.builder().build();
 
     public ReadOnlyQueryClient(@Value("${commerce.sql.enabled:false}") boolean enabled,
@@ -40,22 +40,44 @@ public class ReadOnlyQueryClient {
         if (!enabled) { throw new IllegalStateException("SQL问数尚未启用。"); }
         String database=url.split("\\?",2)[0]; database=database.substring(database.lastIndexOf('/')+1);
         if (!database.equals(query.schema())) { throw new IllegalStateException("查询连接与授权目录不一致。"); }
+        long timeout = SqlDeadline.remaining(Math.min(5000, budgetMillis));
         if (!permits.tryAcquire()) { throw new IllegalStateException("SQL查询繁忙，请稍后重试。"); }
         long started=System.nanoTime(); Instant executed=Instant.now();
         AtomicReference<Connection> active=new AtomicReference<>();AtomicBoolean expired=new AtomicBoolean();
-        ScheduledFuture<?> deadline=deadlines.schedule(()->{
-            expired.set(true);Connection connection=active.get();
-            if (connection!=null) { try { connection.abort(Runnable::run); } catch (SQLException ignored) { /* 调用线程仍会关闭该专用连接。 */ } }
-        },budgetMillis,TimeUnit.MILLISECONDS);
-        String boundedUrl=url+(url.contains("?") ? "&" : "?")+"connectTimeout=3000&socketTimeout=6000&queryTimeoutKillsConnection=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true";
+        ScheduledFuture<?> deadline;
+        try {
+            deadline = SqlDeadline.cancelAfter(timeout, () -> {
+                expired.set(true);
+                Connection connection = active.get();
+                if (connection != null) {
+                    try {
+                        connection.abort(Runnable::run);
+                    } catch (SQLException ignored) {
+                        // 调用线程仍会关闭该专用连接。
+                    }
+                }
+            });
+        } catch (RuntimeException failure) {
+            permits.release();
+            throw failure;
+        }
+        String boundedUrl=url+(url.contains("?") ? "&" : "?")+"connectTimeout=" + Math.min(3000L, timeout)
+                + "&socketTimeout=" + timeout + "&queryTimeoutKillsConnection=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true";
         try (Connection connection=DriverManager.getConnection(boundedUrl,username,password)) {
             active.set(connection);
             if (expired.get()) { throw new SQLTimeoutException("总预算已耗尽。"); }
             verifyReadOnlyAccount(connection,query.schema());
             connection.setReadOnly(true); connection.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ); connection.setAutoCommit(false);
-            try (Statement settings=connection.createStatement()) { settings.execute("SET SESSION MAX_EXECUTION_TIME=5000"); }
+            long serverBudget = timeout - (System.nanoTime() - started) / 1_000_000L;
+            if (serverBudget <= 0 || expired.get()) {
+                throw new SQLTimeoutException("建立连接期间预算已耗尽。");
+            }
+            try (Statement settings = connection.createStatement()) {
+                settings.execute("SET SESSION MAX_EXECUTION_TIME=" + serverBudget);
+            }
             try (PreparedStatement statement=connection.prepareStatement("SELECT * FROM ("+query.sql()+") AS bounded_query LIMIT 1001")) {
-                statement.setQueryTimeout(5); statement.setMaxRows(1001);
+                statement.setQueryTimeout((int) ((serverBudget + 999) / 1000));
+                statement.setMaxRows(1001);
                 for (int i=0;i<query.parameters().size();i++) { bind(statement,i+1,query.parameters().get(i)); }
                 try (ResultSet result=statement.executeQuery()) {
                     ResultSetMetaData metadata=result.getMetaData(); int count=metadata.getColumnCount();
@@ -85,8 +107,6 @@ public class ReadOnlyQueryClient {
         finally { deadline.cancel(false);active.set(null);permits.release(); }
     }
 
-    @jakarta.annotation.PreDestroy
-    public void close() { deadlines.shutdownNow(); }
 
     private void verifyReadOnlyAccount(Connection connection,String schema) throws SQLException {
         try (Statement statement=connection.createStatement()) {

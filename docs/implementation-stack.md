@@ -33,19 +33,19 @@ Spring AI Alibaba 2.0.3.0 的发布基线为 Spring Boot 4.1.3 和 Spring AI 2.0
 - **指标规则**由 MySQL 保存为结构化定义。每项规则有稳定指标 ID，定义允许的数据集、字段、事件时间、类型、过滤、聚合和分组。求和、计数和去重计数由指标查询服务执行。涉及加减或比率时先算各自聚合结果，再按同一统计粒度组合。分母为零时返回无法计算。
 - **管理员规则编辑器**使用获准经营字段目录，支持调整统计字段、计算规则和可用维度。服务器校验字段类型、统计粒度、可用关联、分组及指标依赖。查询服务把已校验规则映射到受控的 MyBatis 查询，运行时参数使用绑定值。
 - **RAG 知识库**包含指标口径、业务别名、问法库和数据库字段口径。MySQL 保存可编辑条目、发布快照及试问结果。口径说明引用已发布规则，字段条目保留物理映射、数据类型、枚举、单位与时间含义。问法记录预期结构化输入与路由，用于预览和回归。
-- **共享查询**接受当前授权和已固定的规则版本。看板和 Graph 调用同一服务，使用相同的指标、时间边界与明细筛选。派生指标的各项计算与同期对比始终使用同一发布版本。
+- **共享查询**接受当前授权和已固定的规则版本。看板调用共享指标服务；Agent 经 SqlAgent 生成、独立校验和只读执行，使用同版指标、时间边界与明细筛选对账。派生指标的各项计算与同期对比始终使用同一发布版本。
 
 ## 5. 经营问数 Graph
 
-后端以 Spring AI Alibaba Graph 的 `StateGraph` 编排下列七个节点。每轮开始时固定一个发布版本，在进程内完成路由与指标查询。
+后端以 Spring AI Alibaba Graph 的真实 `StateGraph` 条件边编排统一 ChatAgent：
 
-1. **加载上下文**。校验后台权限和会话归属，读取看板初始筛选、确认条件及待澄清草稿。会话 ID 与本轮运行 ID 分别管理。
-2. **召回经营知识**。用当前问题和必要的会话条件匹配别名，再用 Embedding 模型结合 Milvus 召回口径、字段和问法。图状态保留条目 ID、来源和版本。
-3. **解析意图**。通过 Spring AI `ChatClient` 把提问映射成类型化参数。模型输出候选指标、时间、筛选、分组和对比方式，由应用明确本轮要新增或覆盖的条件。 [Spring AI 结构化输出](https://docs.spring.io/spring-ai/reference/api/structured-output/converters.html)
-4. **校验与路由**。Java 确认参数满足规则及授权，按北京时间解析区间。条件明确时走查询，单纯解释口径时走知识回答。歧义、数据缺失及可重试错误传入答案节点。Milvus 超时时，唯一有效的精确别名继续执行，依赖缺失证据的问题进入澄清或重试。
-5. **执行查询**。在同一进程调用经营分析服务，使用本轮固定的规则版本和当前授权范围取得结构化结果。查询设置超时和行数上限，区分零记录和执行失败。
-6. **组装答案**。从查询结果生成数值、ECharts 图表数据与明细入口，从召回证据生成口径引用。答案展示实际使用的范围、条件、版本和数据更新时间。打开明细时重新检查访问权限。
-7. **保存本轮**。MySQL 保存对话快照、状态、审计和下一轮需要的条件。成功查询更新确认条件，澄清保存待补参数，失败保留重试参数。模型调用使用独立有界执行器及超时。
+1. loadContext 校验身份/归属，recognizeIntent 先识别聊天、业务解释、查数或明确生成 SQL。
+2. resolveTask 确定输出优先级及条件补丁，仅业务分支固定规则、目录和 asOf。普通聊天不读生效版或检索。
+3. CHAT 直接 composeAnswer；EXPLAIN 按需 retrieveKnowledge，引用同版口径。
+4. QUERY/GENERATE_SQL 显式 delegateSqlAgent。SqlAgent 顺序同版知识和授权目录 RAG、独立角色模型生成，无查询或会话存储权限。
+5. validateSql 独立完成分支、AST、参数、授权表列、结构化筛选和发布指标证明；只有需要结果时才 executeQuery。仅 SQL 仍须全部校验。
+6. executeQuery 再次核对当前数据库身份、会话执行权和物理目录，在剩余总预算中调用独立只读凭据。同期比较的两个候选分别证明并共用预算。
+7. composeAnswer → saveTurn 统一保存一次；仅结果的提问、历史及重试投影隐藏 SQL/参数/模型口径，内部审计保留。聊天版本可空，不写 SQL 审计。
 
 新查询从当前生效版本解析和重算，包括对历史日期重新问数。历史回答从已保存的结果、图表数据、参数和规则版本读取。模型供应商和 Embedding 模型通过后端配置选择。
 
@@ -64,3 +64,23 @@ Spring AI Alibaba 2.0.3.0 的发布基线为 Spring Boot 4.1.3 和 Spring AI 2.0
 - **Docker Compose。** 一个 Spring Boot 应用容器、一个 MySQL 8.4 容器，以及 Milvus Standalone 及其所选发行包的配套服务。Spring Boot 同源提供两端静态页面和 API，开发时通过各端 Vite 服务代理到同一后端。 [Milvus Standalone 部署](https://milvus.io/docs/install_standalone-docker-compose.md)
 - **JUnit 和 Testcontainers。** 用与部署同系列的 MySQL 验证库存竞争、重复通知、跨日退款和经营对账。用模型替身验证 Graph 的查数、口径解释、澄清、无数据、失败及权限行为。对 Milvus 运行真实的版本过滤、激活可见性、失败重试和停用回归。
 - **Playwright 1.x。** 执行模拟支付、看板与问数对账、管理员预览和发布规则、新查询重算及历史答案回看的端到端流程。验收样本见[需求文档](product-requirements.md)。
+
+### Chat/SQL 轮次协议 v1
+
+ChatAgent 为唯一入口；SqlAgent 接收类型化任务，只生成候选。UI 不传权限，后端独立校验。
+
+| returnSql / returnQueryResult | 语义 |
+| --- | --- |
+| 均省略或 null | AUTO，文字 > 待澄清任务 > 默认 |
+| true / false | 只生成并校验 SQL，不执行 |
+| false / true | 执行，仅返回结果（历史同样隐藏 SQL/参数） |
+| true / true | 显式两者，覆盖文字 |
+| 单侧非 null、均 false、非布尔 | 400，模型前拒绝 |
+
+普通查询默认两者，明确生成 SQL 默认不执行；文字冲突澄清。有效偏好记录 UI/TEXT/PENDING/DEFAULT。
+
+SqlAgentService.generate 只顺序召回和生成，SqlValidationService 独立完成 AST、参数、结构化筛选和已发布指标证明。主流程专用 SqlExecutionService 调用独立只读连接；能力/目录准备归 SqlCapabilityService。移除从原问句推导指标/缺数据/初始表的语义正则。
+
+主图：loadContext → recognizeIntent → resolveTask；聊天直接回复，解释按需 retrieveKnowledge，查询 delegateSqlAgent → validateSql →（需要结果时）executeQuery；所有可回答分支 composeAnswer → saveTurn。旧 mode 只保留历史读取，不指定新轮路线。
+
+同版知识召回复用 SqlKnowledgeService，放在 sql 包避免 Agent 委派与召回形成服务包循环；数据库元数据由 Mapper 读取，远程向量/模型调用由 integration 完成。

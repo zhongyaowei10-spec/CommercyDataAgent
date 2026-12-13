@@ -24,3 +24,22 @@ test('ask and retry use same-origin CSRF protected writes without changing origi
   expect(new Headers(ask[1]?.headers).get('X-CSRF-TOKEN')).toBe('test');
   expect(fetcher.mock.calls[3][0]).toBe('/api/admin/agent/conversations/3/turns/9/retry');
 });
+
+test('output options are per turn, AUTO omitted, and retries carry no current UI preference', async () => {
+  const requests: { path: string; body: unknown }[] = [];
+  const fetcher: typeof fetch = async (input, init) => {
+    const path = String(input);
+    if (init?.method === 'POST') requests.push({ path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    return new Response(JSON.stringify(path === '/api/auth/csrf' ? { headerName: 'X-CSRF-TOKEN', token: 'test' } : { id: 1 }));
+  };
+  const client = createAgentClient(createTradeClient(fetcher));
+  await client.askAgent(1, '你好');
+  await client.askAgent(1, '生成', { returnSql: true, returnQueryResult: false });
+  await client.askAgent(1, '查询', { returnSql: false, returnQueryResult: true });
+  await client.retryAgent(1, 4);
+  expect(requests.slice(0, 3).map(r => r.body)).toEqual([
+    { question: '你好' }, { question: '生成', returnSql: true, returnQueryResult: false },
+    { question: '查询', returnSql: false, returnQueryResult: true },
+  ]);
+  expect(requests[3].body).toBeUndefined();
+});

@@ -1,5 +1,8 @@
 package com.commerce.dataagent.domain.dto.agent;
 
+import com.commerce.dataagent.domain.dto.sql.SqlLoopState;
+import com.commerce.dataagent.domain.dto.sql.SqlToolState;
+import com.commerce.dataagent.domain.dto.sql.SqlValidationFeedback;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -9,7 +12,22 @@ import lombok.Setter;
 public class AgentRunState {
     /** 本轮开始时的单调时钟读数，仅用于执行耗时和预算，不代表业务日期。 */
     private long startedNanos;
-    /** 当前轮次是否使用 SQL 分支，由所属会话模式决定。 */
+    private SqlLoopState sqlLoopState = new SqlLoopState();
+    private SqlToolState sqlToolState = new SqlToolState();
+    private SqlValidationFeedback sqlValidationFeedback;
+    private com.commerce.dataagent.domain.dto.sql.ValidatedSql comparisonSql;
+    private com.commerce.dataagent.domain.dto.sql.SqlResult comparisonResult;
+    private Integer protocolVersion;
+    private AgentTurnRequest request = new AgentTurnRequest();
+    private ChatContext chatContext = new ChatContext();
+    private ChatIntentResult chatIntent;
+    private OutputPreference outputPreference;
+    private ExecutionStatus executionStatus = ExecutionStatus.NOT_EXECUTED;
+    private com.commerce.dataagent.domain.dto.sql.SqlAgentTask sqlTask;
+    private com.commerce.dataagent.domain.dto.sql.SqlAgentResult sqlAgentResult;
+    private OutputPreference pendingPreference;
+    private String retryReleaseVersion;
+    /** 旧快照模式标记；新轮不以此分流。 */
     private boolean sqlMode;
     /** SQL 本轮固定的业务统计截止时刻；重试沿用原值。 */
     private java.time.Instant sqlAsOf;
@@ -39,11 +57,11 @@ public class AgentRunState {
     private Long retryOf;
     /** 试算运行不得覆盖正式会话的确认条件和历史轮次。 */
     private boolean trial;
-    /** 固定指标模式已确认的跨轮条件；SQL 模式保留入口带入的条件。 */
+    /** 主会话已确认的跨轮条件，聊天和解释不覆盖。 */
     private AgentConditions confirmed = new AgentConditions();
-    /** 固定指标模式澄清中的未完成条件，不应覆盖已确认条件。 */
+    /** 待澄清任务的未完成条件，不应覆盖已确认条件。 */
     private AgentConditions draft;
-    /** 固定指标模式本轮合并并解析的查询条件，供路由和执行节点使用。 */
+    /** 本轮合并并解析的结构化查询条件，供委派、校验和执行使用。 */
     private AgentConditions resolved;
     /** 仍待用户补充或澄清的条件键。 */
     private java.util.List<String> pendingFields = new java.util.ArrayList<>();

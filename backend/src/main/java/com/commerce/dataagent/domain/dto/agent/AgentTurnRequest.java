@@ -9,4 +9,8 @@ import lombok.Setter;
 public class AgentTurnRequest {
     /** 用户当前轮次提交的自然语言问题。 */
     private String question;
+    @tools.jackson.databind.annotation.JsonDeserialize(using = StrictBooleanDeserializer.class)
+    private Boolean returnSql;
+    @tools.jackson.databind.annotation.JsonDeserialize(using = StrictBooleanDeserializer.class)
+    private Boolean returnQueryResult;
 }

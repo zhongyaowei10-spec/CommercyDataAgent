@@ -1,4 +1,5 @@
 package com.commerce.dataagent.service.agent;
+import com.commerce.dataagent.service.sql.SqlKnowledgeService;
 
 import com.commerce.dataagent.domain.dto.agent.AgentRunState;
 import com.commerce.dataagent.domain.entity.AnalyticsRule;
@@ -14,21 +15,26 @@ import org.springframework.stereotype.Service;
 public class ComposeAnswerService {
     private final AnalyticsMapper analytics;
     private final KnowledgeMapper knowledge;
-    private final AgentKnowledgeService evidence;
-    private final com.commerce.dataagent.service.sql.SqlAgentService sql;
-    public ComposeAnswerService(AnalyticsMapper analytics, KnowledgeMapper knowledge, AgentKnowledgeService evidence) { this(analytics, knowledge, evidence,null); }
-    @org.springframework.beans.factory.annotation.Autowired
-    public ComposeAnswerService(AnalyticsMapper analytics, KnowledgeMapper knowledge, AgentKnowledgeService evidence, com.commerce.dataagent.service.sql.SqlAgentService sql) {
-        this.analytics = analytics; this.knowledge = knowledge; this.evidence = evidence; this.sql=sql;
+    private final SqlKnowledgeService evidence;
+    private final com.commerce.dataagent.integration.chat.ChatAgentModel chat;
+    private final java.time.Clock clock;
+    public ComposeAnswerService(AnalyticsMapper analytics,KnowledgeMapper knowledge,SqlKnowledgeService evidence,
+            com.commerce.dataagent.integration.chat.ChatAgentModel chat,java.time.Clock clock){
+        this.analytics=analytics;this.knowledge=knowledge;this.evidence=evidence;this.chat=chat;this.clock=clock;
     }
-    /** 图节点 composeAnswer：依据本轮查询快照或同版口径证据组织答案，不重新执行经营查询。 */
     public void apply(AgentRunState run) {
-        if (run.getSqlMode()) { sql.compose(run); return; }
-        if (run.getRoute() == RouteDecision.QUERY) {
-            BigDecimal value = run.getDashboard().getMetrics().get(run.getResolved().getMetric());
-            run.setMessage(value == null ? "分母为零或依赖指标无法计算。" : "查询成功：" + value.toPlainString());
+        if(run.getRoute()==RouteDecision.CHAT){
+            try {
+                run.getChatContext().setRemainingMillis(45000-com.commerce.dataagent.domain.rule.agent.AgentRunTiming.elapsedMillis(run,clock));
+                run.setMessage(chat.reply(run.getQuestion(),run.getChatContext()));
+            } catch(RuntimeException failure){run.setRoute(RouteDecision.RETRYABLE_FAILURE);run.setFailureCode("CHAT_REPLY_UNAVAILABLE");run.setMessage("聊天回复暂不可用，请重试。");}
+            return;
         }
-        if (run.getRoute() != RouteDecision.EXPLAIN && run.getRoute() != RouteDecision.QUERY) {
+        if(run.getRoute()==RouteDecision.SQL_GENERATED){run.setMessage("SQL已生成并校验，未执行查询。");return;}
+        if(run.getRoute()==RouteDecision.QUERY && run.getSqlResult()!=null){
+            run.setMessage("查询成功，返回"+run.getSqlResult().rows().size()+"行"+(run.getSqlResult().truncated() ? "；结果已截断。" : "。"));return;
+        }
+        if (run.getRoute() != RouteDecision.EXPLAIN) {
             return;
         }
         try {

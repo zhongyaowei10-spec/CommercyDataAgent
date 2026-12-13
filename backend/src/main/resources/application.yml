@@ -18,3 +18,12 @@ server:
       cookie:
         http-only: true
         same-site: lax
+
+# 避免全局 DEBUG/TRACE 将问数快照、SQL 审计参数或图内状态写入应用日志。
+logging:
+  level:
+    com.commerce.dataagent.mapper.AgentConversationMapper: INFO
+    com.commerce.dataagent.mapper.SqlAuditMapper: INFO
+    com.commerce.dataagent.mapper.KnowledgeMapper: INFO
+    com.alibaba.cloud.ai.graph: INFO
+    org.springframework.ai.chat: INFO

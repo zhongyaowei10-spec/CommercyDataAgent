@@ -16,13 +16,13 @@ const history = ref<Conversation[]>([]);
 const question = ref('');
 const busy = ref(false);
 const error = ref('');
-const mode = ref<'METRIC' | 'SQL'>('METRIC');
+const output = ref<'AUTO' | 'SQL_ONLY' | 'RESULT_ONLY'>('AUTO');
 const sql = ref({ enabled: false, ready: false });
 const detail = ref<Details | null>(null);
 const detailTurn = ref<AgentTurn | null>(null);
 const names: Record<string, string> = { paidAmount: '实付金额', paidOrders: '支付订单数', quantity: '销量', refundAmount: '退款金额' };
-const states: Record<string, string> = { QUERY: '查询成功', EXPLAIN: '口径解释', CLARIFY: '待澄清', MISSING_DATA: '缺少数据', RETRYABLE_FAILURE: '可重试失败' };
-const tones: Record<string, 'ok' | 'warn' | 'err' | 'info'> = { QUERY: 'ok', EXPLAIN: 'info', CLARIFY: 'warn', MISSING_DATA: 'warn', RETRYABLE_FAILURE: 'err' };
+const states: Record<string, string> = { CHAT: '聊天回复', SQL_GENERATED: 'SQL已生成 · 未执行', QUERY: '查询成功', EXPLAIN: '口径解释', CLARIFY: '待澄清', MISSING_DATA: '缺少数据', RETRYABLE_FAILURE: '可重试失败' };
+const tones: Record<string, 'ok' | 'warn' | 'err' | 'info'> = { CHAT: 'info', SQL_GENERATED: 'info', QUERY: 'ok', EXPLAIN: 'info', CLARIFY: 'warn', MISSING_DATA: 'warn', RETRYABLE_FAILURE: 'err' };
 const date = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Asia/Shanghai' });
 const short = new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' });
 const time = (value?: string | null) => value ? date.format(new Date(value)) : '未指定';
@@ -46,14 +46,13 @@ async function perform(action: () => Promise<void>) {
 function choose(id: number) {
   return perform(async () => {
     conversation.value = await readConversation(id);
-    mode.value = conversation.value.mode ?? 'METRIC';
     detail.value = null;
     window.history.replaceState(null, '', '#agent-' + id);
   });
 }
 function create(initial?: AgentConditions) {
   return perform(async () => {
-    conversation.value = await startConversation(initial, mode.value);
+    conversation.value = await startConversation(initial);
     history.value = await listConversations();
     detail.value = null;
     window.history.replaceState(null, '', '#agent-' + conversation.value.id);
@@ -61,9 +60,11 @@ function create(initial?: AgentConditions) {
 }
 function ask() {
   if (!question.value.trim() || !conversation.value) return;
+  const submittedQuestion = question.value;
+  const submittedOptions = output.value === 'AUTO' ? undefined : { returnSql: output.value === 'SQL_ONLY', returnQueryResult: output.value === 'RESULT_ONLY' };
   return perform(async () => {
     const current = conversation.value!;
-    await askAgent(current.id, question.value);
+    await askAgent(current.id, submittedQuestion, submittedOptions);
     question.value = '';
     conversation.value = await readConversation(current.id);
   });
@@ -78,7 +79,7 @@ function retry(turn: AgentTurn) {
 function openDetails(turn: AgentTurn, offset = 0) {
   if (!turn.conditions?.metric) return;
   return perform(async () => {
-    detail.value = await details(detailConditions(turn.conditions!, turn.releaseVersion), turn.conditions!.metric!, offset);
+    detail.value = await details(detailConditions(turn.conditions!, turn.releaseVersion!), turn.conditions!.metric!, offset);
     detailTurn.value = turn;
   });
 }
@@ -86,7 +87,7 @@ function prepareSql() {
   return perform(async () => { await prepareSqlIndex(); sql.value = await sqlStatus(); });
 }
 onMounted(async () => {
-  try { sql.value = await sqlStatus(); } catch { /* 兼容未启用SQL的旧服务，保留现有指标问数。 */ }
+  try { sql.value = await sqlStatus(); } catch { /* 目录状态失败不阻断普通聊天。 */ }
   await perform(async () => { history.value = await listConversations(); });
   const restored = props.restore && /^#agent-(\d+)$/.exec(window.location.hash);
   if (restored) await choose(Number(restored[1]));
@@ -102,9 +103,6 @@ onMounted(async () => {
         <p class="sub">贴住看板条件提问；每轮回答都按当时生效的规则版本存档。</p>
       </div>
       <div class="head-actions">
-        <label v-if="sql.enabled" class="history">问数方式
-          <select v-model="mode" :disabled="busy" @change="create()"><option value="METRIC">指标问数</option><option value="SQL">SQL问数</option></select>
-        </label>
         <label class="history">历史会话
           <select :disabled="busy" :value="conversation?.id" @change="choose(Number(($event.target as HTMLSelectElement).value))">
             <option v-for="item in history" :key="item.id" :value="item.id">会话 {{ item.id }} · {{ when(item.createdAt) }}</option>
@@ -114,7 +112,7 @@ onMounted(async () => {
       </div>
     </header>
 
-    <p v-if="mode === 'SQL' && !sql.ready" class="conditions">
+    <p v-if="!sql.ready" class="conditions">
       SQL目录未就绪，请由管理员准备索引。
       <button v-if="role === 'ADMIN'" type="button" class="ghost" :disabled="busy" @click="prepareSql">准备SQL目录索引</button>
     </p>
@@ -123,7 +121,7 @@ onMounted(async () => {
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <p v-if="busy" class="busy" role="status">正在处理，请稍候…</p>
 
-        <p v-if="confirmed && mode !== 'SQL'" class="conditions">
+        <p v-if="confirmed" class="conditions">
           <span class="pill info">看板条件</span>
           已确认：{{ names[confirmed.metric ?? ''] ?? '指标未指定' }} ·
           {{ when(confirmed.rangeStart) }} 至 {{ when(confirmed.rangeEnd) }}（北京时间，结束时刻不含）
@@ -142,23 +140,33 @@ onMounted(async () => {
             <div class="bubble">
               <div class="turn-meta">
                 <span class="pill" :class="tones[turn.status]">{{ states[turn.status] ?? turn.status }}</span>
-                <span class="muted">规则版本 {{ turn.releaseVersion }}</span>
+                <span class="muted">规则版本 {{ turn.releaseVersion ?? "不适用" }}</span>
                 <span class="muted">{{ turn.durationMs }} ms</span>
                 <span class="muted">{{ time(turn.createdAt) }}</span>
               </div>
               <p class="message">{{ turn.message }}</p>
               <p v-if="turn.pendingFields?.length" class="pending">待补条件：{{ turn.pendingFields.join('、') }}</p>
 
-              <div v-if="turn.sqlResult" class="answer">
-                <p>目录版本 {{ turn.schemaVersion }} · 统计截至 {{ time(turn.sqlAsOf) }} · 执行于 {{ time(turn.sqlResult.executedAt) }}</p>
+              <div v-if="turn.sql && turn.outputPreference?.returnSql !== false && !['CHAT', 'EXPLAIN'].includes(turn.status)" class="answer" aria-label="生成SQL">
+                <p v-if="turn.executionStatus === 'NOT_EXECUTED' || turn.status === 'SQL_GENERATED'">未执行查询</p>
+                <p v-if="!turn.sqlResult">目录版本 {{ turn.schemaVersion }} · 统计截至 {{ time(turn.sqlAsOf) }}</p>
+                <p v-if="turn.conditions && !turn.sqlResult">统计范围 {{ time(turn.conditions.rangeStart) }} 至 {{ time(turn.conditions.rangeEnd) }} · 品类 {{ turn.conditions.categoryId ?? '全部' }} · 商品 {{ turn.conditions.skuId ?? '全部' }}</p>
+                <pre>{{ turn.sql }}</pre>
+                <template v-if="turn.comparisonSql"><p>上周同期 SQL（相同规则与筛选，区间前移7天）</p><pre>{{ turn.comparisonSql }}</pre><p>绑定参数：{{ JSON.stringify(turn.comparisonParameters) }}</p></template>
+                <p v-if="turn.sqlParameters?.length">绑定参数：{{ JSON.stringify(turn.sqlParameters) }}</p>
                 <p v-if="turn.calculation">{{ turn.calculation }}</p>
+              </div>
+              <div v-if="turn.sqlResult && turn.outputPreference?.returnQueryResult !== false" class="answer">
+                <p>目录版本 {{ turn.schemaVersion }} · 统计截至 {{ time(turn.sqlAsOf) }} · 执行于 {{ time(turn.sqlResult.executedAt) }}</p>
+                <p v-if="turn.conditions">统计范围 {{ time(turn.conditions.rangeStart) }} 至 {{ time(turn.conditions.rangeEnd) }} · 品类 {{ turn.conditions.categoryId ?? '全部' }} · 商品 {{ turn.conditions.skuId ?? '全部' }}</p>
+                <p v-for="filter in turn.conditions?.filters" :key="filter.field + filter.operator">{{ filter.field }} {{ filter.operator }} {{ filter.values.map(value => value.value).join('、') }}</p>
                 <p v-if="turn.sqlResult.truncated" class="pending">结果已截断，请缩小范围；当前显示 {{ turn.sqlResult.rows.length }} 行。</p>
                 <div class="sql-table"><table aria-label="SQL查询结果" class="detail-table">
                   <thead><tr><th v-for="(column, index) in turn.sqlResult.columns" :key="index" :title="column.type">{{ column.name }}{{ column.unit ? '（' + column.unit + '）' : '' }}</th></tr></thead>
                   <tbody><tr v-for="(row, index) in turn.sqlResult.rows" :key="index"><td v-for="(value, cell) in row" :key="cell">{{ value === null ? '—' : String(value) }}</td></tr></tbody>
                 </table></div>
+                <div v-if="turn.comparisonResult"><p>上周同期（同一规则版本）</p><table aria-label="同期查询结果" class="detail-table"><thead><tr><th v-for="column in turn.comparisonResult.columns" :key="column.name">{{ column.name }} {{ column.unit }}</th></tr></thead><tbody><tr v-for="(row, index) in turn.comparisonResult.rows" :key="index"><td v-for="(value, cell) in row" :key="cell">{{ value === null ? '—' : String(value) }}</td></tr></tbody></table></div>
                 <p v-if="!turn.sqlResult.rows.length">所选条件没有匹配记录。</p><p class="muted">— 表示空值，不代表 0。</p>
-                <details v-if="turn.sql"><summary>查询依据</summary><pre>{{ turn.sql }}</pre></details>
               </div>
               <div v-if="turn.dashboard" class="answer">
                 <div class="answer-head">
@@ -217,15 +225,25 @@ onMounted(async () => {
 
       <form class="composer" @submit.prevent="ask">
         <label class="sr-only" for="agent-question">经营问题</label>
+        <div class="composer-input">
         <textarea id="agent-question" v-model="question" maxlength="1000" rows="2" :disabled="busy"
           placeholder="问一个经营问题，例如：本周家居实付多少" aria-label="经营问题"></textarea>
-        <button type="submit" class="primary" :disabled="busy || !question.trim() || !conversation || (mode === 'SQL' && !sql.ready)">发送问题</button>
+        <fieldset class="output-options"><legend class="sr-only">本轮输出选择</legend>
+          <label><input v-model="output" type="radio" name="agent-output" value="SQL_ONLY" />仅生成 SQL</label>
+          <label><input v-model="output" type="radio" name="agent-output" value="RESULT_ONLY" />仅返回查询结果</label>
+          <button type="button" class="ghost sm" @click="output = 'AUTO'">恢复默认</button>
+        </fieldset>
+        </div>
+        <button type="submit" class="primary" :disabled="busy || !question.trim() || !conversation">发送问题</button>
       </form>
     </div>
   </section>
 </template>
 
 <style scoped>
+.composer-input { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; }
+.output-options { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0; padding: 0; border: 0; font-size: 12px; }
+.output-options label { display: flex; gap: 4px; align-items: center; }
 .sql-table { max-height: 340px; overflow: auto; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; overflow: auto; }
 .agent { display: flex; flex-direction: column; gap: 14px; max-width: 1080px; margin: 0 auto; height: calc(100vh - 116px); }

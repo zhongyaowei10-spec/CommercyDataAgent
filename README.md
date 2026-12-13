@@ -33,8 +33,10 @@ Java 源码位于 `backend/src/main/java/com/commerce/dataagent`，启动类 `Co
 ## 本地演示
 
 准备 JDK 21、Node.js 24、pnpm、PowerShell 7 和能运行 Linux 容器的 Docker Desktop。从仓库根目录构建并启动演示环境。
-
+port:8080
 ```powershell
+$env:JAVA_HOME = 'C:\Users\wodoux\.jdks\jdk-21.0.13.1+2'
+$env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 pnpm --dir frontend install --frozen-lockfile
 pnpm --dir frontend build
 .\backend\mvnw.cmd -f backend/pom.xml clean package
@@ -44,6 +46,8 @@ docker compose -p commerce-demo up -d --build --wait
 - 顾客端打开 [商城](http://localhost:8080/)。
 - 运营与管理员打开[管理后台](http://localhost:8080/admin/)。
 - [依赖健康检查](http://localhost:8080/api/health)显示应用到 MySQL 与 Milvus 的连接状态。
+
+Compose 按 etcd → Milvus → 应用的顺序等待健康检查后启动。etcd 使用独立容器，避免内置 etcd 尚未完成选主时导致 Milvus 报 `panic: etcdserver: leader changed`（退出码 134）。etcd 沿用 `milvus-data` 卷中的 `/var/lib/milvus/etcd` 目录，已有元数据与向量文件继续保留。更新配置后执行 `docker compose -p commerce-demo up -d --wait` 即可应用，无需删除数据卷。
 
 后台登录后选择「经营看板」，可按日期、商品和成交品类查询实付金额、支付订单数、销量及退款金额。支持日趋势、商品和品类排行、上周同期比较与交易明细。页面展示本轮规则版本，下钻沿用本轮起止时刻及规则版本。
 
@@ -129,3 +133,7 @@ pnpm --dir frontend run e2e commerce-demo-fresh
 ```
 
 将 `COMMERCE_PROFILE` 设为 `default` 后用新的 Compose 项目启动，可验证只运行基础迁移。既有演示库应继续用 `demo` 配置。
+
+### 对话与输出选项
+
+经营问数由一个会话入口处理聊天、口径解释、查数和 SQL 生成。输入框下“仅生成 SQL”“仅返回查询结果”为互斥单选，初始均未选；“恢复默认”解除选择。未选时按本轮文字要求决定，普通查数默认 SQL 和结果一起返回，明确生成 SQL 默认只生成；界面选择优先于文字。只生成仍须校验并标记“未执行”，仅结果在历史和重试也隐藏 SQL/参数。闲聊不触发数据库查询。

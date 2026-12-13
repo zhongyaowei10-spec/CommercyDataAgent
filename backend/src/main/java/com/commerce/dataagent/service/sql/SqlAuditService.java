@@ -24,6 +24,11 @@ public class SqlAuditService {
             run.getValidatedSql()==null ? null : run.getValidatedSql().sql(),
             json.writeValueAsString(run.getValidatedSql()==null ? List.of() : run.getValidatedSql().parameters()),
             json.writeValueAsString(run.getSqlCatalog()==null ? List.of() : run.getSqlCatalog().tables().keySet()),
-            run.getSqlResult()==null ? 0 : run.getSqlResult().rows().size(),run.getSqlResult()!=null && run.getSqlResult().truncated());
+            run.getSqlResult()==null ? 0 : run.getSqlResult().rows().size(),run.getSqlResult()!=null && run.getSqlResult().truncated(),1);
+        if(run.getComparisonSql()!=null){
+            mapper.add(run,run.getComparisonResult()==null ? null : run.getComparisonResult().executedAt(),model,
+                run.getComparisonSql().sql(),json.writeValueAsString(run.getComparisonSql().parameters()),json.writeValueAsString(run.getSqlCatalog().tables().keySet()),
+                run.getComparisonResult()==null ? 0 : run.getComparisonResult().rows().size(),run.getComparisonResult()!=null && run.getComparisonResult().truncated(),2);
+        }
     }
 }

@@ -13,7 +13,6 @@ import java.util.Set;
 import org.springframework.stereotype.Service;
 
 /** 根据同版规则、授权目录与待补条件决定是否允许经营查询。 */
-@Service
 public class ValidateRouteService {
     private final AgentRoutingRules rules;
     private final AnalyticsMapper mapper;
@@ -26,7 +25,6 @@ public class ValidateRouteService {
     }
     /** 图节点 validateRoute：校验候选、解析筛选并确定查询、澄清、解释或失败路线；此处不执行经营查询。 */
     public void apply(AgentRunState run) {
-        if (run.getSqlMode()) { sql.validate(run); return; }
         try {
             if (!resolveFilters(run.getCandidate())) {
                 run.setRoute(RouteDecision.CLARIFY);

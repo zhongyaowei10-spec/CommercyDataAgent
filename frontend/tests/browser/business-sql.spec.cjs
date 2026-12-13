@@ -62,11 +62,11 @@ test('商品库存入口不隐式写入，失败重试复用幂等键并显示�
   await expect(page.getByRole('region', { name: '库存流水' })).toContainText('MANUAL_ADJUST');
 });
 
-test('SQL模式复用会话，展示有界结果、空值和版本，商品值按文本显示', async ({ page }) => {
+test('统一对话复用会话，展示有界结果、空值和版本，商品值按文本显示', async ({ page }) => {
   const state = await api(page);
   await page.goto('/admin/');
   await page.getByRole('button', { name: '经营问数', exact: true }).click();
-  await page.getByLabel('问数方式').selectOption('SQL');
+  await expect(page.getByLabel('问数方式')).toHaveCount(0);
   await page.getByRole('button', { name: '准备SQL目录索引' }).click();
   await page.getByLabel('经营问题').fill('当前SKU库存');
   await page.getByRole('button', { name: '发送问题' }).click();
@@ -75,7 +75,7 @@ test('SQL模式复用会话，展示有界结果、空值和版本，商品值�
   expect(await table.locator('img').count()).toBe(0);
   await expect(page.getByText(/结果已截断/)).toBeVisible();
   await expect(page.getByText(/目录版本 S1/)).toBeVisible();
-  expect(state.conversations.at(-1).mode).toBe('SQL'); expect(state.turns).toBe(1);
+  expect(state.conversations.at(-1).mode).toBe('METRIC'); expect(state.turns).toBe(1);
   await page.getByLabel('历史会话').selectOption(String(state.conversations.at(-1).id));
   expect(state.turns).toBe(1);
 });
