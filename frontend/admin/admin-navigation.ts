@@ -1,6 +1,6 @@
 import type { AnalyticsFilters } from '../shared/analytics-client';
 
-export type AdminModule = 'fulfillment' | 'analytics' | 'knowledge' | 'business';
+export type AdminModule = 'fulfillment' | 'analytics' | 'knowledge' | 'business' | 'evaluation';
 export type AdminLocation = { module: AdminModule; filters: AnalyticsFilters; message: string };
 const filterKeys = ['period', 'startDate', 'endDate', 'skuId', 'categoryId', 'compare'] as const;
 
@@ -41,12 +41,15 @@ function readFilters(params: URLSearchParams): AnalyticsFilters | null {
 export function parseAdminLocation(hash: string, role: string): AdminLocation {
   if (!hash || hash === '#') return { module: 'fulfillment', filters: {}, message: '' };
   const [path, query = ''] = hash.slice(1).split('?');
-  if (path !== '/fulfillment' && path !== '/analytics' && path !== '/knowledge' && path !== '/business') {
+  if (path !== '/fulfillment' && path !== '/analytics' && path !== '/knowledge' && path !== '/business' && path !== '/evaluation') {
     return { module: 'fulfillment', filters: {}, message: '未知后台模块，已返回订单履约。' };
   }
   const module = path.slice(1) as AdminModule;
   if (module === 'knowledge' && role !== 'ADMIN') {
     return { module: 'fulfillment', filters: {}, message: '当前身份无权访问知识维护，已返回订单履约。' };
+  }
+  if (module === 'evaluation' && role !== 'ADMIN') {
+    return { module: 'fulfillment', filters: {}, message: '当前身份无权访问评测中心，已返回订单履约。' };
   }
   if (module !== 'analytics') return { module, filters: {}, message: '' };
   const filters = readFilters(new URLSearchParams(query));

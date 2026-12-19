@@ -2,7 +2,7 @@ import { adminHash, parseAdminLocation } from '../../admin/admin-navigation';
 
 test('空地址保留默认履约入口，三个合法模块可往返序列化', () => {
   expect(parseAdminLocation('', 'ADMIN')).toEqual({ module: 'fulfillment', filters: {}, message: '' });
-  for (const module of ['fulfillment', 'analytics', 'knowledge'] as const) {
+  for (const module of ['fulfillment', 'analytics', 'knowledge', 'evaluation'] as const) {
     const parsed = parseAdminLocation(adminHash(module), 'ADMIN');
     expect(parsed.module).toBe(module);
     expect(parsed.message).toBe('');
@@ -52,8 +52,8 @@ test('合法闰日与同日区间可用，未知参数被清理', () => {
   expect(adminHash(parsed.module, parsed.filters)).not.toContain('body');
 });
 
-test('运营知识地址与未知模块回退履约并提示，不泄漏筛选信息', () => {
-  for (const hash of ['#/knowledge', '#/unknown', '#/knowledge?body=secret']) {
+test('运营知识或评测地址与未知模块回退履约并提示，不泄漏筛选信息', () => {
+  for (const hash of ['#/knowledge', '#/evaluation', '#/unknown', '#/knowledge?body=secret', '#/evaluation?run=1']) {
     const parsed = parseAdminLocation(hash, 'OPERATOR');
     expect(parsed.module).toBe('fulfillment');
     expect(parsed.filters).toEqual({});

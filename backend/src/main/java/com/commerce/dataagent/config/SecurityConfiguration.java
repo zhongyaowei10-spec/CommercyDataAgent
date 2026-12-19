@@ -20,7 +20,7 @@ class SecurityConfiguration {
                                 "/api/health", "/api/auth/csrf", "/api/auth/login", "/error").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/session").authenticated()
                         .requestMatchers("/api/customer/**").hasRole("CUSTOMER")
-                        .requestMatchers("/api/admin/knowledge/**").hasRole("ADMIN")
+                        .requestMatchers("/api/admin/knowledge/**", "/api/admin/evaluation/**").hasRole("ADMIN")
                         .requestMatchers("/api/admin/fulfillment/**", "/api/admin/analytics/**", "/api/admin/agent/**", "/api/admin/business/**")
                                 .hasAnyRole("OPERATOR", "ADMIN")
                         .anyRequest().denyAll())

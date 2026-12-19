@@ -38,8 +38,13 @@ public class DelegateSqlAgentService {
                 return;
             }
             task.setRemainingMillis(SqlDeadline.remaining(budget));
-            run.setSqlAgentResult(sql.generate(task, run.getSqlLoopState(), run.getSqlToolState(),
-                    run.getSqlValidationFeedback()));
+            if (run.getEvaluationContext() == null) {
+                run.setSqlAgentResult(sql.generate(task, run.getSqlLoopState(), run.getSqlToolState(),
+                        run.getSqlValidationFeedback()));
+            } else {
+                run.setSqlAgentResult(sql.generate(task, run.getSqlLoopState(), run.getSqlToolState(),
+                        run.getSqlValidationFeedback(), run.getEvaluationContext()));
+            }
             SqlDeadline.remaining(budget);
             SqlAgentResult result = run.getSqlAgentResult();
             if (result.getStatus() == SqlGenerationStatus.NEED_TOOL) {

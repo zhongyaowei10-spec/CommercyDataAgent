@@ -28,7 +28,7 @@ function setQuantity(value: number) {
       <svg v-else-if="shape === 2" viewBox="0 0 120 120" aria-hidden="true">
         <path d="M38 78V58a22 22 0 0 1 44 0v20M32 78h14v14H32zM74 78h14v14H74z" />
       </svg>
-      <svg v-else viewBox="0 0 120 120" aria-hidden="true">
+      <svg v-else viewBox="0 0 120 120" a ria-hidden="true">
         <rect x="42" y="30" width="36" height="62" rx="10" />
         <circle cx="60" cy="82" r="5" />
         <path d="M52 44h16" />

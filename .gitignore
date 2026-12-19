@@ -30,10 +30,12 @@ Thumbs.db
 /.agents/skills/superpowers/
 /.agents/skills/openspec/
 /.agents/skills/openspec-*/
-!/.agents/skills/openspec-executing-plans/
-!/.agents/skills/openspec-write-plan/
 openspec/
 
 # Local Python execution artifacts
 __pycache__/
 *.pyc
+
+# Evaluation Worker contract tests
+!/evaluation-worker/tests/
+!/evaluation-worker/tests/**

@@ -1,0 +1,19 @@
+[project]
+name = "commerce-evaluation-worker"
+version = "0.1.0"
+requires-python = "==3.12.14"
+dependencies = [
+  "ragas==0.4.4",
+  "fastapi==0.168.1",
+  "pydantic==2.14.4",
+  "uvicorn==0.58.0",
+  "openai==3.72.0",
+  "instructor==1.18.0",
+]
+
+[dependency-groups]
+dev = ["pytest==9.2.0", "httpx==0.29.0"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

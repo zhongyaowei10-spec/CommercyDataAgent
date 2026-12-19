@@ -9,6 +9,8 @@ import com.commerce.dataagent.integration.vector.KnowledgeVectorIndex;
 import com.commerce.dataagent.mapper.KnowledgeMapper;
 import com.commerce.dataagent.domain.dto.sql.SqlToolRequest;
 import com.commerce.dataagent.domain.rule.sql.SqlToolPolicy;
+import com.commerce.dataagent.domain.dto.evaluation.EvaluationRunContext;
+import com.commerce.dataagent.domain.rule.evaluation.EvaluationEvidenceRecorder;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -35,7 +37,10 @@ public class SqlKnowledgeService {
         String normalized = run.getQuestion().toLowerCase(Locale.ROOT).replaceAll("[\\s\\p{P}]", "");
         Map<String, AgentEvidenceVO> evidence = new LinkedHashMap<>();
         Set<String> exact = new LinkedHashSet<>();
+        EvaluationRunContext evaluation = run.getEvaluationContext();
         List<KnowledgeEntry> aliases = mapper.exactAliases(run.getReleaseVersion(), normalized);
+        EvaluationEvidenceRecorder.entries(evaluation, "BUSINESS", "INITIAL", "EXACT_ALIAS", run.getQuestion(),
+                evaluation == null ? 8 : evaluation.getTopK(), run.getReleaseVersion(), aliases);
         for (KnowledgeEntry alias : aliases) {
             exact.add(alias.getTargetId());
             evidence.put(alias.getEntryId(), evidence(alias, run.getReleaseVersion(), "EXACT_ALIAS"));
@@ -45,42 +50,82 @@ public class SqlKnowledgeService {
         }
         try {
             KnowledgeBuildPO build = null;
-            if (!run.getTrial()) {
+            if (!run.getTrial() || evaluation != null) {
                 build = mapper.releaseIndex(run.getReleaseVersion(), index.modelId(), index.dimensions());
             }
             if (build == null || !"INDEXED".equals(build.getStatus())) {
                 build = mapper.build(run.getReleaseVersion());
             }
+            if (evaluation != null) {
+                verifyBuild(build, evaluation);
+            }
             if (build == null || !"INDEXED".equals(build.getStatus())) {
                 run.setRetrievalFailed(true);
             } else {
-                List<KnowledgeSearchVO> found = index.search(build, run.getQuestion(), null, 8);
+                int k = evaluation == null ? 8 : evaluation.getTopK();
+                List<KnowledgeSearchVO> found = index.search(build, run.getQuestion(), null, k);
                 // 向量只提供候选 ID；正文和类型重新取自同版 MySQL，杜绝错误元数据成为证据。
                 Map<String, KnowledgeEntry> released = new LinkedHashMap<>();
                 for (KnowledgeEntry entry : mapper.releaseEntries(run.getReleaseVersion())) {
-                    released.put(entry.getEntryId(), entry);
+                    if (evaluation == null || (entry.getEnabled() && TYPES.contains(entry.getKnowledgeType()))) {
+                        released.put(entry.getEntryId(), entry);
+                    }
                 }
+                if (evaluation != null) {
+                    for (KnowledgeEntry entry : EvaluationEvidenceRecorder.search(evaluation, "BUSINESS", "INITIAL",
+                            run.getQuestion(), k, run.getReleaseVersion(), found, released)) {
+                        evidence.putIfAbsent(entry.getEntryId(), evidence(entry, run.getReleaseVersion(), "MILVUS"));
+                    }
+                } else {
                 for (KnowledgeSearchVO item : found) {
                     KnowledgeEntry entry = released.get(item.getEntryId());
                     if (run.getReleaseVersion().equals(item.getVersion()) && entry != null && TYPES.contains(entry.getKnowledgeType())) {
                         evidence.putIfAbsent(entry.getEntryId(), evidence(entry, run.getReleaseVersion(), "MILVUS"));
                     }
                 }
+                }
             }
         } catch (RuntimeException failure) {
+            EvaluationEvidenceRecorder.failure(evaluation,"BUSINESS","INITIAL",run.getQuestion(),
+                    evaluation == null ? 8 : evaluation.getTopK());
             run.setRetrievalFailed(true);
         }
         run.setEvidence(new java.util.ArrayList<>(evidence.values()));
+        if (evaluation != null) {
+            List<KnowledgeEntry> merged = new ArrayList<>();
+            for (AgentEvidenceVO value : run.getEvidence()) {
+                merged.add(new KnowledgeEntry(value.getEntryId(), value.getKnowledgeType(), value.getTitle(),
+                        value.getBody(), value.getTargetId(), null, true));
+            }
+            EvaluationEvidenceRecorder.entries(evaluation, "BUSINESS", "INITIAL", "MERGED",
+                    run.getQuestion(), evaluation.getTopK(), run.getReleaseVersion(), merged);
+        }
     }
 
     /** 补查仅接收发布版本的候选 ID，正文、类别和目标由同版发布表决定。 */
     public List<KnowledgeEntry> searchBusinessKnowledge(String version, SqlToolRequest.Arguments args) {
+        return searchBusinessKnowledge(version, args, null);
+    }
+
+    public List<KnowledgeEntry> searchBusinessKnowledge(String version, SqlToolRequest.Arguments args, EvaluationRunContext evaluation) {
+        try {
+            return searchBusiness(version,args,evaluation);
+        } catch (RuntimeException unavailable) {
+            EvaluationEvidenceRecorder.failure(evaluation,"BUSINESS","TOOL",args.query(),
+                    evaluation == null ? 20 : Math.min(evaluation.getTopK(),20));
+            throw unavailable;
+        }
+    }
+
+    private List<KnowledgeEntry> searchBusiness(String version, SqlToolRequest.Arguments args, EvaluationRunContext evaluation) {
         int limit = SqlToolPolicy.businessLimit(args);
         String question = args.query().strip();
         String normalized = question.toLowerCase(Locale.ROOT).replaceAll("[\\s\\p{P}]", "");
         Set<String> ids = new LinkedHashSet<>();
+        List<KnowledgeEntry> exactMatches = new ArrayList<>();
         if (args.types().contains("BUSINESS_ALIAS")) {
-            for (KnowledgeEntry alias : mapper.exactAliases(version, normalized)) {
+            exactMatches.addAll(mapper.exactAliases(version, normalized));
+            for (KnowledgeEntry alias : exactMatches) {
                 ids.add(alias.getEntryId());
             }
         }
@@ -92,15 +137,28 @@ public class SqlKnowledgeService {
             throw new IllegalStateException("本轮知识索引不可用。");
         }
         String type = args.types().size() == 1 ? args.types().getFirst() : null;
-        for (KnowledgeSearchVO hit : index.search(build, question, type, 20)) {
-            if (version.equals(hit.getVersion())) {
-                ids.add(hit.getEntryId());
+        if (evaluation != null) {
+            verifyBuild(build, evaluation);
+        }
+        int k = evaluation == null ? 20 : Math.min(evaluation.getTopK(), 20);
+        List<KnowledgeSearchVO> raw = index.search(build, question, type, k);
+        if (evaluation == null) {
+            for (KnowledgeSearchVO hit : raw) {
+                if (version.equals(hit.getVersion())) { ids.add(hit.getEntryId()); }
             }
         }
         Map<String, KnowledgeEntry> entries = new LinkedHashMap<>();
         for (KnowledgeEntry entry : mapper.releaseEntries(version)) {
             if (entry.getEnabled() && args.types().contains(entry.getKnowledgeType())) {
                 entries.put(entry.getEntryId(), entry);
+            }
+        }
+        if (evaluation != null) {
+            if (args.types().contains("BUSINESS_ALIAS")) {
+                EvaluationEvidenceRecorder.entries(evaluation,"BUSINESS","TOOL","EXACT_ALIAS",question,limit,version,exactMatches);
+            }
+            for (KnowledgeEntry entry : EvaluationEvidenceRecorder.search(evaluation, "BUSINESS", "TOOL", question, k, version, raw, entries)) {
+                ids.add(entry.getEntryId());
             }
         }
         List<KnowledgeEntry> result = new ArrayList<>();
@@ -114,7 +172,19 @@ public class SqlKnowledgeService {
                 }
             }
         }
+        EvaluationEvidenceRecorder.entries(evaluation, "BUSINESS", "TOOL", "MERGED", question,
+                limit, version, result);
         return result;
+    }
+
+    private void verifyBuild(KnowledgeBuildPO build, EvaluationRunContext context) {
+        if (build == null || !"INDEXED".equals(build.getStatus())
+                || !context.getKnowledgeIndexVersion().equals(build.getVersion())
+                || !context.getEmbeddingId().equals(index.modelId())
+                || context.getEmbeddingDimensions() != index.dimensions()
+                || !context.getKnowledgeCollection().equals(index.collectionName())) {
+            throw new IllegalStateException("评测知识索引身份已变化。");
+        }
     }
 
     /** 证据组装：将已发布条目转换为带版本与来源的解释证据，供本轮答案和历史快照引用。 */

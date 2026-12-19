@@ -9,6 +9,9 @@ import com.commerce.dataagent.integration.chat.SqlIntentModel;
 import com.commerce.dataagent.mapper.*;
 import com.commerce.dataagent.service.sql.SqlKnowledgeService;
 import java.util.*;
+import tools.jackson.databind.json.JsonMapper;
+import com.commerce.dataagent.domain.dto.evaluation.EvaluationRunContext;
+import com.commerce.dataagent.domain.rule.evaluation.EvaluationEvidenceRecorder;
 import org.springframework.stereotype.Service;
 
 /** 专业 SQL Agent：顺序同版 RAG 和生成，无执行器、会话存储或自行读取历史的能力。 */
@@ -27,13 +30,18 @@ public class SqlAgentService {
     /** 每次委派最多调用一次模型。工具和修复回边由主图决定。 */
     public SqlAgentResult generate(SqlAgentTask task, SqlLoopState loop, SqlToolState tools,
                                    SqlValidationFeedback feedback) {
+        return generate(task, loop, tools, feedback, null);
+    }
+
+    public SqlAgentResult generate(SqlAgentTask task, SqlLoopState loop, SqlToolState tools,
+                                   SqlValidationFeedback feedback, EvaluationRunContext evaluation) {
         long started = System.nanoTime();
         try {
             if (!SqlLoopPolicy.canGenerate(loop)) {
                 return response(SqlGenerationStatus.FAILURE, "SQL_PHASE_INVALID", List.of());
             }
             if (loop.getPhase() == SqlLoopState.Phase.INITIAL) {
-                SqlAgentResult early = prepareContext(task, tools);
+                SqlAgentResult early = prepareContext(task, tools, evaluation);
                 if (early != null) {
                     return early;
                 }
@@ -67,6 +75,34 @@ public class SqlAgentService {
                     List.copyOf(documents), initial.coverage(), remaining, loop.getPhase(),
                     loop.getPhase() == SqlLoopState.Phase.INITIAL ? initial.allowedTools() : List.of(),
                     List.copyOf(tools.getToolResults()), repair);
+            if (evaluation != null) {
+                List<KnowledgeEntry> business = new ArrayList<>();
+                List<KnowledgeEntry> schema = new ArrayList<>();
+                for (KnowledgeEntry entry : input.knowledge()) {
+                    if (Set.of("TABLE_DEFINITION", "RELATION_DEFINITION").contains(entry.getKnowledgeType())) {
+                        schema.add(entry);
+                    } else {
+                        business.add(entry);
+                    }
+                }
+                EvaluationEvidenceRecorder.entries(evaluation, "BUSINESS", loop.getPhase().name(), "FINAL_CONTEXT",
+                        task.getQuestion(), evaluation.getTopK(), task.getReleaseVersion(), business);
+                EvaluationEvidenceRecorder.entries(evaluation, "SCHEMA", loop.getPhase().name(), "FINAL_CONTEXT",
+                        task.getQuestion(), evaluation.getTopK(), task.getReleaseVersion(), schema);
+                JsonMapper snapshotJson = JsonMapper.builder().build();
+                List<KnowledgeEntry> projections = List.of(new KnowledgeEntry("CATALOG-"+input.catalog().version(),
+                        "CATALOG_PROJECTION","授权目录",snapshotJson.writeValueAsString(input.catalog()),
+                        input.catalog().version(),null,true));
+                EvaluationEvidenceRecorder.entries(evaluation,"SCHEMA",loop.getPhase().name(),"CATALOG_PROJECTION",
+                        task.getQuestion(),evaluation.getTopK(),task.getSchemaVersion(),projections);
+                List<KnowledgeEntry> ruleContext = new ArrayList<>();
+                for (AnalyticsRule rule : input.rules()) {
+                    ruleContext.add(new KnowledgeEntry("RULE-"+rule.getMetricId(),"METRIC_RULE",rule.getLabel(),
+                            snapshotJson.writeValueAsString(rule),rule.getMetricId(),null,true));
+                }
+                EvaluationEvidenceRecorder.entries(evaluation,"BUSINESS",loop.getPhase().name(),"RULE_SNAPSHOT",
+                        task.getQuestion(),evaluation.getTopK(),task.getReleaseVersion(),ruleContext);
+            }
             return generateOnce(input, loop, tools);
         } catch (IllegalArgumentException invalid) {
             return response(SqlGenerationStatus.FAILURE, "SQL_MODEL_FORMAT", List.of());
@@ -91,7 +127,7 @@ public class SqlAgentService {
     }
 
     /** 返回提前结束的结果，准备成功时将有界输入存入本轮工作区。 */
-    private SqlAgentResult prepareContext(SqlAgentTask task, SqlToolState tools) {
+    private SqlAgentResult prepareContext(SqlAgentTask task, SqlToolState tools, EvaluationRunContext evaluation) {
         SqlProtocolRules.validateTask(task);
         com.commerce.dataagent.domain.rule.sql.SqlFilterPolicy.validateFields(task);
         catalogs.verifyPhysical(task.getCatalog());
@@ -116,10 +152,13 @@ public class SqlAgentService {
             if(!found){return response(SqlGenerationStatus.CLARIFY,null,List.of("metric"));}
         }
         AgentRunState recall=new AgentRunState();recall.setReleaseVersion(task.getReleaseVersion());recall.setQuestion(task.getQuestion());
+        recall.setEvaluationContext(evaluation);
         knowledge.recall(recall);
         Set<String> selected=new LinkedHashSet<>();List<KnowledgeEntry> documents=new ArrayList<>();
         try {
-            for(KnowledgeEntry entry:indexes.recall(task.getCatalog(),task.getQuestion())) {
+            List<KnowledgeEntry> recalled = evaluation == null ? indexes.recall(task.getCatalog(), task.getQuestion())
+                    : indexes.recall(task.getCatalog(), task.getQuestion(), evaluation);
+            for(KnowledgeEntry entry:recalled) {
                 if(task.getCatalog().tables().containsKey(entry.getTargetId())) { selected.add(entry.getTargetId());documents.add(entry); }
             }
         } catch(RuntimeException unavailable) { recall.setRetrievalFailed(true); }

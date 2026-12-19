@@ -111,11 +111,26 @@ public class ExecuteRetrievalToolService {
         try {
             switch (request.name()) {
                 case SqlToolRequest.BUSINESS:
-                    List<KnowledgeEntry> entries = knowledge.searchBusinessKnowledge(run.getReleaseVersion(), request.arguments());
+                    List<KnowledgeEntry> entries;
+                    if (run.getEvaluationContext() == null) {
+                        entries = knowledge.searchBusinessKnowledge(run.getReleaseVersion(), request.arguments());
+                    } else {
+                        entries = knowledge.searchBusinessKnowledge(run.getReleaseVersion(), request.arguments(), run.getEvaluationContext());
+                    }
                     added = batch.addKnowledge(request, entries);
                     break;
                 case SqlToolRequest.SCHEMA:
                     SqlCatalogSnapshot extra = catalogs.describeAuthorizedSchema(run.getSqlCatalog(), request.arguments());
+                    if (run.getEvaluationContext() != null) {
+                        List<KnowledgeEntry> definitions = new ArrayList<>();
+                        for (Map.Entry<String, Set<String>> table : extra.tables().entrySet()) {
+                            definitions.add(new KnowledgeEntry("TABLE-" + table.getKey(), "TABLE_DEFINITION", table.getKey(),
+                                    table.getValue().toString(), table.getKey(), null, true));
+                        }
+                        com.commerce.dataagent.domain.rule.evaluation.EvaluationEvidenceRecorder.entries(
+                                run.getEvaluationContext(), "SCHEMA", "TOOL", "AUTHORIZED_SCHEMA",
+                                run.getQuestion(), run.getEvaluationContext().getTopK(), run.getSchemaVersion(), definitions);
+                    }
                     added = batch.addSchema(request, extra, run.getSqlCatalog(), catalogs);
                     break;
                 default:

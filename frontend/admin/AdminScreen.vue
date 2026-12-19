@@ -14,8 +14,9 @@ const screens = {
   knowledge: defineAsyncComponent(() => import('./KnowledgeScreen.vue')),
   agent: defineAsyncComponent(() => import('./AgentScreen.vue')),
   business: defineAsyncComponent(() => import('./BusinessScreen.vue')),
+  evaluation: defineAsyncComponent(() => import('./EvaluationScreen.vue')),
 };
-const crumbs: Record<Panel, string> = { fulfillment: '订单履约', analytics: '经营看板', knowledge: '知识与规则', agent: '经营问数', business: '商品与库存' };
+const crumbs: Record<Panel, string> = { fulfillment: '订单履约', analytics: '经营看板', knowledge: '知识与规则', agent: '经营问数', business: '商品与库存', evaluation: '评测中心' };
 const initial = parseAdminLocation(window.location.hash, props.role);
 const active = ref<Panel>(/^#agent-\d+$/.test(window.location.hash) ? 'agent' : initial.module);
 const message = ref(active.value === 'agent' ? '' : initial.message);
@@ -49,7 +50,7 @@ function openAgent(conditions: AgentConditions | null = null) {
 function navigate(key: string) {
   if (key === 'agent') { openAgent(); return; }
   const module = key as AdminModule;
-  if (module === 'knowledge' && props.role !== 'ADMIN') return;
+  if ((module === 'knowledge' || module === 'evaluation') && props.role !== 'ADMIN') return;
   active.value = module;
   message.value = '';
   writeAddress(module, appliedFilters);

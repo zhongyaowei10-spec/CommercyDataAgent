@@ -10,6 +10,7 @@ const items = [
   { key: 'fulfillment', label: '订单履约', icon: 'clipboard' },
   { key: 'analytics', label: '经营看板', icon: 'chart' },
   { key: 'knowledge', label: '知识与规则', icon: 'book', adminOnly: true },
+  { key: 'evaluation', label: '评测中心', icon: 'book', adminOnly: true },
   { key: 'agent', label: '经营问数', icon: 'spark' },
 ] as const;
 

@@ -27,7 +27,9 @@ public class AgentConversationService {
     private final AgentPersistenceService persistence;
     private final UnaryOperator<AgentRunState> graph;
     private final Clock clock;
-    private final JsonMapper json = JsonMapper.builder().build();
+    // 历史读回与实时 Graph 保持相同的十进制精度。
+    private final JsonMapper json = JsonMapper.builder()
+            .enable(tools.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();
     public AgentConversationService(AgentConversationMapper mapper,AgentPersistenceService persistence,UnaryOperator<AgentRunState> graph,Clock clock) {
         this.mapper=mapper;this.persistence=persistence;this.graph=graph;this.clock=clock;
     }

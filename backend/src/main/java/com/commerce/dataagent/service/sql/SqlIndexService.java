@@ -8,6 +8,8 @@ import com.commerce.dataagent.integration.vector.SqlSchemaVectorIndex;
 import com.commerce.dataagent.mapper.SqlCatalogMapper;
 import com.commerce.dataagent.mapper.SqlIndexMapper;
 import com.commerce.dataagent.security.KnowledgePermissions;
+import com.commerce.dataagent.domain.dto.evaluation.EvaluationRunContext;
+import com.commerce.dataagent.domain.rule.evaluation.EvaluationEvidenceRecorder;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import org.springframework.stereotype.Service;
@@ -45,12 +47,37 @@ public class SqlIndexService {
     }
     /** 目录知识召回：仅接收当前版本且属于授权目录的命中，返回候选表与关联的知识上下文。 */
     public List<KnowledgeEntry> recall(SqlCatalogSnapshot snapshot,String question) {
+        return recall(snapshot, question, null);
+    }
+
+    public List<KnowledgeEntry> recall(SqlCatalogSnapshot snapshot, String question, EvaluationRunContext evaluation) {
+        try {
+            return recallInternal(snapshot,question,evaluation);
+        } catch (RuntimeException unavailable) {
+            EvaluationEvidenceRecorder.failure(evaluation,"SCHEMA","INITIAL",question,evaluation == null ? 8 : evaluation.getTopK());
+            throw unavailable;
+        }
+    }
+
+    private List<KnowledgeEntry> recallInternal(SqlCatalogSnapshot snapshot,String question,EvaluationRunContext evaluation) {
         if (!ready(snapshot)) { throw new IllegalStateException("SQL目录索引尚未准备。"); }
+        if (evaluation != null && (!evaluation.getSchemaVersion().equals(snapshot.version())
+                || !evaluation.getRuleVersion().equals(snapshot.ruleVersion())
+                || !evaluation.getEmbeddingId().equals(vectors.modelId())
+                || evaluation.getEmbeddingDimensions() != vectors.dimensions()
+                || !evaluation.getSchemaCollection().equals(vectors.collectionName()))) {
+            throw new IllegalStateException("评测结构索引身份已变化。");
+        }
         Map<String,KnowledgeEntry> allowed=new LinkedHashMap<>();
         for (KnowledgeEntry entry:entries(snapshot)) { allowed.put(entry.getEntryId(),entry); }
         List<KnowledgeEntry> result=new ArrayList<>();
         KnowledgeBuildPO build=build(snapshot);
-        for (KnowledgeSearchVO found:vectors.search(build,question,null,8)) {
+        int k = evaluation == null ? 8 : evaluation.getTopK();
+        List<KnowledgeSearchVO> raw = vectors.search(build, question, null, k);
+        if (evaluation != null) {
+            return EvaluationEvidenceRecorder.search(evaluation, "SCHEMA", "INITIAL", question, k, build.getVersion(), raw, allowed);
+        }
+        for (KnowledgeSearchVO found:raw) {
             if (build.getVersion().equals(found.getVersion()) && allowed.containsKey(found.getEntryId())) { result.add(allowed.get(found.getEntryId())); }
         }
         return result;

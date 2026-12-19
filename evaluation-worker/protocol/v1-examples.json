@@ -1,0 +1,75 @@
+{
+  "request": {
+    "protocolVersion": 1,
+    "runId": "run-1",
+    "sampleId": "sample-1",
+    "attemptId": "attempt-1",
+    "metricId": "faithfulness",
+    "metricVersion": "1",
+    "question": "退款按哪天统计？",
+    "response": "按退款成功日统计。",
+    "retrievedContexts": [
+      "退款金额以退款成功事件发生时间归属。"
+    ],
+    "judgeConfigId": "judge-local-v1"
+  },
+  "success": {
+    "protocolVersion": 1,
+    "runId": "run-1",
+    "sampleId": "sample-1",
+    "attemptId": "attempt-1",
+    "metricId": "faithfulness",
+    "metricVersion": "1",
+    "engineVersion": "ragas-0.4.4",
+    "judgeConfigHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "status": "SUCCESS",
+    "score": 0.75,
+    "reason": "SCORED",
+    "claims": [
+      {
+        "statement": "0",
+        "supported": true
+      },
+      {
+        "statement": "1",
+        "supported": true
+      },
+      {
+        "statement": "2",
+        "supported": true
+      },
+      {
+        "statement": "3",
+        "supported": false
+      }
+    ]
+  },
+  "na": {
+    "protocolVersion": 1,
+    "runId": "run-1",
+    "sampleId": "sample-1",
+    "attemptId": "attempt-1",
+    "metricId": "faithfulness",
+    "metricVersion": "1",
+    "engineVersion": "ragas-0.4.4",
+    "judgeConfigHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "status": "NOT_APPLICABLE",
+    "score": null,
+    "reason": "NO_CLAIMS",
+    "claims": []
+  },
+  "error": {
+    "protocolVersion": 1,
+    "runId": "run-1",
+    "sampleId": "sample-1",
+    "attemptId": "attempt-1",
+    "metricId": "faithfulness",
+    "metricVersion": "1",
+    "engineVersion": "ragas-0.4.4",
+    "judgeConfigHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "status": "ERROR",
+    "score": null,
+    "reason": "JUDGE_TIMEOUT",
+    "claims": []
+  }
+}

@@ -7,23 +7,17 @@ project:
 
 context: |
   本项目是一个 传统电商+Agent经营问数+决策+NLSQL 应用，使用 JAVA+Spring AI Alibaba 开发。
-  前端使用 TypeScript、Jest 和 Playwright，后端使用 Java 和 JUnit，遵循 TDD 开发流程。
+  前端使用 TypeScript、Jest 和 Playwright，后端使用 Java 和 JUnit，复杂逻辑和缺陷修复优先采用 TDD，简单改动直接实现并自检。
   frontend/ 存放前端与其测试，backend/ 存放后端与其测试，tests/ 存放跨模块验收脚本。
 
-#rules:
-#  tasks: |
-#    - 每个任务必须只包含一个 TDD 阶段（RED、GREEN 或 REFACTOR）
-#    - RED 和 GREEN 任务必须严格交替
-
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always state what is out of scope
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
+rules:
+  tasks:
+    - 将 tasks.md 作为唯一实施计划和进度清单，按业务能力和依赖顺序分组，每项可独立验收。
+    - 使用 "- [ ] 1.1 目标" 格式和唯一稳定编号。修改已有清单时保留编号与完成状态。
+    - 每项标明关键文件、类或模块，说明实现目标、业务约束、验收条件和相关测试或验证方法。细节用缩进普通列表。
+    - 覆盖规格中的正常和异常场景，引用相关设计章节，避免重复设计、完整代码和机械拆分 TDD 步骤。
+    - 高风险步骤可按需链接专项实施说明，默认直接执行清单，无需独立 Plan。
+    - 按影响范围安排验证，跨模块改动收尾做一次全量验证。相关内容未变化时复用通过结果。
 
 # Per-operation guidance (optional)
 # Add advisory guidance for how apply and archive work should be conducted.

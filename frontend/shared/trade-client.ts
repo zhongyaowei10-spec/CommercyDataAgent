@@ -42,17 +42,26 @@ export type OrderDetail = OrderSummary & {
 
 export type Checkout = { items: { skuId: number; quantity: number; unitPrice: number }[]; address: Address };
 
+export type FieldIssue = { path: string; code: string; message: string };
+
 export class TradeError extends Error {
-  constructor(readonly status: number, message: string) {
+  constructor(readonly status: number, message: string, readonly issues?: FieldIssue[]) {
     super(message);
   }
 }
 
+async function problemError(response: Response): Promise<TradeError> {
+  const problem = await response.json().catch(() => null);
+  const issues = Array.isArray(problem?.issues)
+    ? problem.issues.filter((item: unknown): item is FieldIssue =>
+        Boolean(item && typeof item === 'object' && typeof (item as FieldIssue).path === 'string'
+          && typeof (item as FieldIssue).message === 'string'))
+    : undefined;
+  return new TradeError(response.status, problem?.detail ?? '操作未成功，请重试。', issues);
+}
+
 async function read<T>(response: Response): Promise<T> {
-  if (!response.ok) {
-    const problem = await response.json().catch(() => null);
-    throw new TradeError(response.status, problem?.detail ?? '操作未成功，请重试。');
-  }
+  if (!response.ok) throw await problemError(response);
   return response.json();
 }
 
@@ -60,6 +69,7 @@ export type TradeClient = {
   getTrade<T>(path: string): Promise<T>;
   postTrade<T>(path: string, data?: unknown): Promise<T>;
   putTrade?<T>(path: string, data?: unknown): Promise<T>;
+  deleteTrade?(path: string, ifMatch?: string): Promise<void>;
 };
 
 export function createTradeClient(request: typeof fetch = fetch, isCurrent: () => boolean = () => true): TradeClient {
@@ -91,7 +101,17 @@ export function createTradeClient(request: typeof fetch = fetch, isCurrent: () =
     return requestData<T>(path, { method: 'PUT', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', [csrf.headerName]: csrf.token }, body: JSON.stringify(data) });
   }
-  return { getTrade, postTrade, putTrade };
+  async function deleteTrade(path: string, ifMatch?: string): Promise<void> {
+    checkCurrent();
+    const csrf = await getTrade<{ headerName: string; token: string }>('/api/auth/csrf');
+    const headers: Record<string, string> = { [csrf.headerName]: csrf.token };
+    if (ifMatch) headers['If-Match'] = ifMatch;
+    const response = await request(path, { method: 'DELETE', credentials: 'same-origin', headers });
+    checkCurrent();
+    if (!response.ok) throw await problemError(response);
+    checkCurrent();
+  }
+  return { getTrade, postTrade, putTrade, deleteTrade };
 }
 
 const defaultClient = createTradeClient();

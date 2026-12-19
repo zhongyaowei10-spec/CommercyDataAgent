@@ -10,6 +10,8 @@ import lombok.Setter;
 @Getter
 @Setter
 public class AgentRunState {
+    /** 仅评测使用，持久化白名单不包含此图内字段。 */
+    private com.commerce.dataagent.domain.dto.evaluation.EvaluationRunContext evaluationContext;
     /** 本轮开始时的单调时钟读数，仅用于执行耗时和预算，不代表业务日期。 */
     private long startedNanos;
     private SqlLoopState sqlLoopState = new SqlLoopState();

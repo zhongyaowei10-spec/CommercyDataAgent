@@ -21,7 +21,9 @@ import static com.alibaba.cloud.ai.graph.action.AsyncEdgeAction.edge_async;
 /** 主图以 JSON 值替换本轮状态，避免图快照共享可变对象或串轮。 */
 @Configuration(proxyBeanMethods = false)
 public class AgentGraphConfiguration {
-    private static final JsonMapper JSON = JsonMapper.builder().build();
+    // 通用 Object 结果单元格也必须保留金额精度，不能在图节点间转成 Double。
+    private static final JsonMapper JSON = JsonMapper.builder()
+            .enable(tools.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();
 
     /** 统一入口主图；每条路线最终保存一次，委派和执行为可观察的独立节点。 */
     @Bean
