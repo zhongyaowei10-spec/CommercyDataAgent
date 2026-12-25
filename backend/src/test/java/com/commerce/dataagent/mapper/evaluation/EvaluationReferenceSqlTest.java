@@ -10,15 +10,15 @@ class EvaluationReferenceSqlTest {
         String sql = EvaluationReferenceSql.bounded(
                 "SELECT id, name FROM orders WHERE status = ? AND customer_id = ?",
                 List.of("PAID", 1L));
-        assertEquals("SELECT * FROM (SELECT id, name FROM orders WHERE status = #{parameters[0]} "
-                + "AND customer_id = #{parameters[1]}) AS evaluation_reference LIMIT 5001", sql);
+        assertEquals("SELECT * FROM (SELECT id, name FROM orders WHERE status = #{parameters[0],jdbcType=OTHER} "
+                + "AND customer_id = #{parameters[1],jdbcType=OTHER}) AS evaluation_reference LIMIT 5001", sql);
         assertFalse(sql.contains("?"));
     }
 
     @Test void ignoresQuestionMarksInsideQuotesAndIdentifiers() {
-        String sql = EvaluationReferenceSql.bounded("SELECT '?' AS marker, `a?b` FROM orders", List.of());
+        String sql = EvaluationReferenceSql.bounded("SELECT '?' AS marker, \"a?b\" FROM orders", List.of());
         assertTrue(sql.contains("'?'"));
-        assertTrue(sql.contains("`a?b`"));
+        assertTrue(sql.contains("\"a?b\""));
     }
 
     @Test void rejectsParameterMismatchAndMyBatisExpressions() {
@@ -46,6 +46,6 @@ class EvaluationReferenceSqlTest {
                 "sql", "SELECT SUM(amount) AS value FROM order_events WHERE event_type = ?",
                 "parameters", List.of("PAYMENT")));
         assertTrue(sql.endsWith("LIMIT 5001"));
-        assertTrue(sql.contains("#{parameters[0]}"));
+        assertTrue(sql.contains("#{parameters[0],jdbcType=OTHER}"));
     }
 }

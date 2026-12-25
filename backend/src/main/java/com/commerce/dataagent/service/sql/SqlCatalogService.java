@@ -18,7 +18,10 @@ public class SqlCatalogService {
     /** 目录上下文读取：按固定规则版本加载不可变表列、类型及关联快照，不允许向量结果扩大授权范围。 */
     public SqlCatalogSnapshot snapshot(String release) {
         Map<String,Object> binding=mapper.binding(release);
-        if (binding==null || !"SQL-1".equals(binding.get("query_contract_version"))) { throw new IllegalStateException("该规则版本未绑定兼容SQL目录。"); }
+        if (binding==null || !"PG-SQL-1".equals(binding.get("query_contract_version"))
+                || !"POSTGRESQL".equals(binding.get("dialect")) || !Objects.equals(mapper.database(),binding.get("database_name"))) {
+            throw new IllegalStateException("该规则版本未绑定本数据库的兼容PG目录。");
+        }
         String version=(String)binding.get("version"); String schema=null;
         Map<String,Set<String>> tables=new LinkedHashMap<>();
         for (Map<String,Object> t:mapper.tables(version)) {
@@ -43,7 +46,8 @@ public class SqlCatalogService {
             relations.add(relation);
         }
         if (tables.isEmpty() || schema==null) { throw new IllegalStateException("授权目录为空。"); }
-        return new SqlCatalogSnapshot(version,release,schema,tables,relations,types);
+        return new SqlCatalogSnapshot(version,release,schema,tables,relations,types,(String)binding.get("database_name"),
+                (String)binding.get("dialect"),(String)binding.get("query_contract_version"));
     }
 
     /** 按明确申请的视图和限定列投影本轮授权目录，不访问业务行。 */
@@ -84,11 +88,14 @@ public class SqlCatalogService {
                 relations.add(relation);
             }
         }
-        return new SqlCatalogSnapshot(full.version(), full.ruleVersion(), full.schema(), selected, relations, types);
+        return new SqlCatalogSnapshot(full.version(), full.ruleVersion(), full.schema(), selected, relations, types,
+                full.database(),full.dialect(),full.queryContractVersion());
     }
 
     /** 目录漂移校验：发现列类型不一致时阻止后续 SQL 执行。 */
     public void verifyPhysical(SqlCatalogSnapshot snapshot) {
+        if (!"POSTGRESQL".equals(snapshot.dialect()) || !"PG-SQL-1".equals(snapshot.queryContractVersion())
+                || !Objects.equals(mapper.database(),snapshot.database())) { throw new IllegalStateException("目录数据库或方言身份不匹配。"); }
         Map<String,Map<String,String>> actual=new LinkedHashMap<>();
         for (Map<String,Object> c:mapper.physical(snapshot.schema())) {
             actual.computeIfAbsent((String)c.get("tableName"),key->new LinkedHashMap<>()).put((String)c.get("columnName"),(String)c.get("columnType"));

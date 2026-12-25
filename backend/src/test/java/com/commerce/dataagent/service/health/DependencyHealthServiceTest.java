@@ -1,97 +1,41 @@
 package com.commerce.dataagent.service.health;
 
+import com.commerce.dataagent.mapper.*;
 import com.commerce.dataagent.domain.dto.DependencyStatus;
-import com.commerce.dataagent.integration.vector.MilvusHealthClient;
-import com.commerce.dataagent.mapper.DatabaseHealthMapper;
-import com.sun.net.httpserver.HttpServer;
-import java.io.IOException;
-import java.net.InetSocketAddress;
-import java.net.URI;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.springframework.dao.DataAccessResourceFailureException;
+import com.commerce.dataagent.domain.po.KnowledgeBuildPO;
+import com.commerce.dataagent.integration.vector.KnowledgeVectorIndex;
+import org.junit.jupiter.api.*;
+import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.*;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
-
-/**
- * 用本地 HTTP 服务固定探测契约，确保拆分集成层后可用性、失败和中断处理保持一致。
- */
 class DependencyHealthServiceTest {
-    private final DatabaseHealthMapper database = mock(DatabaseHealthMapper.class);
-    private HttpServer server;
-    private URI healthUrl;
-    private int responseStatus;
-
-    @BeforeEach
-    void startHealthEndpoint() throws IOException {
-        responseStatus = 200;
-        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/healthz", exchange -> {
-            exchange.sendResponseHeaders(responseStatus, -1);
-            exchange.close();
-        });
-        server.start();
-        healthUrl = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/healthz");
-        when(database.ping()).thenReturn(1);
+    private final DatabaseHealthMapper db=mock(DatabaseHealthMapper.class);
+    private final AnalyticsMapper analytics=mock(AnalyticsMapper.class);
+    private final KnowledgeMapper knowledge=mock(KnowledgeMapper.class);
+    private final KnowledgeVectorIndex vectors=mock(KnowledgeVectorIndex.class);
+    private DependencyHealthService service;
+    @BeforeEach void setup() {
+        when(db.ping()).thenReturn(1);when(db.vectorVersion()).thenReturn("0.8.7");
+        when(vectors.prepared()).thenReturn(true);when(vectors.configured()).thenReturn(true);when(vectors.spaceId()).thenReturn("space");
+        when(vectors.modelId()).thenReturn("model");when(vectors.dimensions()).thenReturn(64);
+        service=new DependencyHealthService(db,analytics,knowledge,vectors,false);
     }
-
-    @AfterEach
-    void stopHealthEndpoint() {
-        server.stop(0);
+    @Test void noPublishedKnowledgeDoesNotDisableCommerce() {
+        DependencyStatus state=service.check();assertTrue(state.healthy());assertEquals("NOT_PUBLISHED",state.knowledge());assertEquals("DISABLED",state.worker());
     }
-
-    @Test
-    void reportsBothDependenciesUpForSuccessfulProbes() {
-        DependencyStatus status = new DependencyHealthService(database, new MilvusHealthClient(healthUrl)).check();
-
-        assertTrue(status.mysqlUp());
-        assertTrue(status.milvusUp());
+    @Test void extensionFailureIsDistinctFromDatabaseFailure() {
+        when(db.vectorVersion()).thenReturn(null);DependencyStatus state=service.check();assertEquals("UP",state.postgresql());assertEquals("DOWN",state.pgvector());assertFalse(state.healthy());
     }
-
-    @Test
-    void reportsOnlyMilvusDownForNon200Response() {
-        responseStatus = 503;
-
-        DependencyStatus status = new DependencyHealthService(database, new MilvusHealthClient(healthUrl)).check();
-
-        assertTrue(status.mysqlUp());
-        assertFalse(status.milvusUp());
+    @Test void databaseFailureDoesNotClaimModelFailure() {
+        when(db.ping()).thenThrow(new org.springframework.dao.DataAccessResourceFailureException("down"));
+        DependencyStatus state=service.check();assertEquals("DOWN",state.postgresql());assertEquals("READY",state.embedding());
     }
-
-    @Test
-    void reportsOnlyMySqlDownWhenDatabaseProbeFails() {
-        when(database.ping()).thenThrow(new DataAccessResourceFailureException("database unavailable"));
-
-        DependencyStatus status = new DependencyHealthService(database, new MilvusHealthClient(healthUrl)).check();
-
-        assertFalse(status.mysqlUp());
-        assertTrue(status.milvusUp());
+    @Test void unconfiguredEmbeddingAndMissingDimensionAreExplicit() {
+        when(vectors.configured()).thenReturn(false);when(vectors.prepared()).thenReturn(false);
+        DependencyStatus state=service.check();assertEquals("NOT_CONFIGURED",state.embedding());assertEquals("NOT_PREPARED",state.pgvector());
     }
-
-    @Test
-    void reportsMilvusDownWhenConnectionFails() {
-        server.stop(0);
-
-        DependencyStatus status = new DependencyHealthService(database, new MilvusHealthClient(healthUrl)).check();
-
-        assertTrue(status.mysqlUp());
-        assertFalse(status.milvusUp());
-    }
-
-    @Test
-    void preservesInterruptFlagWhenProbeIsInterrupted() {
-        DependencyHealthService service = new DependencyHealthService(database, new MilvusHealthClient(healthUrl));
-        Thread.currentThread().interrupt();
-        try {
-            assertFalse(service.check().milvusUp());
-            assertTrue(Thread.currentThread().isInterrupted());
-        } finally {
-            // 清理测试线程状态，避免影响同一线程执行的其他测试。
-            Thread.interrupted();
-        }
+    @Test void publishedCandidateSpaceIsRecognizedAndWorkerIsOnlyConfigurationState() {
+        when(analytics.activeVersion()).thenReturn("V2");KnowledgeBuildPO build=new KnowledgeBuildPO();build.setSpaceId("space");build.setStatus("INDEXED");when(knowledge.build("V2")).thenReturn(build);
+        DependencyStatus state=new DependencyHealthService(db,analytics,knowledge,vectors,true).check();assertEquals("READY",state.knowledge());assertEquals("CONFIGURED",state.worker());
     }
 }

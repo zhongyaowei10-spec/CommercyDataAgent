@@ -12,6 +12,8 @@ async function login(page, username) {
 test('管理员维护知识与规则、试算并查看候选索引', async ({ page }) => {
   await login(page, 'admin');
   await page.getByRole('button', { name: '知识与规则', exact: true }).click();
+  await expect(page.getByLabel('知识依赖状态')).toContainText('PostgreSQL：可用');
+  await expect(page.getByLabel('知识依赖状态')).toContainText('向量空间：就绪');
   await page.getByRole('button', { name: '新建草稿', exact: true }).click();
   const tag = '浏览器口径-' + Date.now();
   await page.getByLabel('知识标题').fill(tag);
@@ -42,6 +44,7 @@ test('管理员维护知识与规则、试算并查看候选索引', async ({ pa
   await expect(page.getByRole('region', { name: '试算结果' })).toContainText('草稿规则');
   await page.getByRole('button', { name: '构建候选索引', exact: true }).click();
   await expect(page.getByRole('region', { name: '候选构建' })).toContainText('索引就绪', { timeout: 90000 });
+  await expect(page.getByRole('region', { name: '候选构建' })).toContainText(/空间 [a-f0-9]{12}/);
   await page.reload();
   await page.getByRole('button', { name: '知识与规则', exact: true }).click();
   await page.getByRole('button', { name: /打开草稿/ }).first().click();

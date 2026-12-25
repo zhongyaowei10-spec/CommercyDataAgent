@@ -1,5 +1,6 @@
 param([string] $ProjectName = 'commerce-dataagent-task4-test', [ValidateSet('edit','preview','build','all')][string] $Stage = 'all')
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/pg-smoke-support.ps1"
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
     if (!$ProjectName.EndsWith('-test')) { throw 'Use an isolated test project.' }
@@ -28,7 +29,7 @@ try {
         if ($content) { ConvertFrom-Json -InputObject $content -NoEnumerate }
     }
     function Sql($sql) {
-        $result=$sql | docker compose -p $ProjectName exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql --default-character-set=utf8mb4 -N -u "$MYSQL_USER" "$MYSQL_DATABASE"'
+        $result = Invoke-PgSmokeSql $ProjectName $sql
         if ($LASTEXITCODE) { throw 'Knowledge test SQL failed.' }
         $result
     }
@@ -46,16 +47,10 @@ try {
         throw "Build timeout, status $($record.status)"
     }
     function Vector-Count($build) {
-        $body=@{
-            collectionName=$build.collectionName; filter=('metadata["releaseVersion"] == "'+$build.version+'"')
-            outputFields=@('count(*)'); consistencyLevel='Strong'
-        } | ConvertTo-Json -Depth 5 -Compress
-        $raw=$body | docker compose -p $ProjectName exec -T milvus curl -fsS -X POST 'http://localhost:19530/v2/vectordb/entities/query' -H 'Content-Type: application/json' --data-binary '@-'
-        if ($LASTEXITCODE) { throw 'Could not verify actual Milvus row count.' }
-        $response=$raw | ConvertFrom-Json
-        Assert-Value $response.code 0 'Milvus count query'
-        $response.data[0].'count(*)'
+        Assert-Value $build.dimensions 64 'Explicit test vector dimensions'
+        Sql "SELECT count(*) FROM knowledge.vectors_64 WHERE space_id='$($build.spaceId)' AND release_version='$($build.version)' AND kind='BUSINESS';"
     }
+
     $admin=Login 'admin'
     $operator=Login 'operator-a'
     $customer=Login 'customer-a'
@@ -78,7 +73,7 @@ try {
     $null=Request $customer $draftPath $null 403
     $null=Request $admin "$draftPath/entries" @{revision=0;knowledgeType='BUSINESS_ALIAS';title='stale';body='stale';targetId='paidAmount';enabled=$true} 409 'POST'
     try {
-        $null=Sql "INSERT INTO knowledge_draft_entries(draft_id,entry_id,knowledge_type,title,body,target_id,enabled) SELECT $($draft.id),UUID(),'BUSINESS_ALIAS','LIMIT_TEST','test','paidAmount',TRUE FROM information_schema.columns LIMIT 200;"
+        $null=Sql "INSERT INTO knowledge_draft_entries(draft_id,entry_id,knowledge_type,title,body,target_id,enabled) SELECT $($draft.id),gen_random_uuid()::text,'BUSINESS_ALIAS','LIMIT_TEST','test','paidAmount',TRUE FROM generate_series(1,200);"
         $null=Request $admin "$draftPath/entries" @{revision=$draft.revision;entryId=[guid]::NewGuid().ToString();knowledgeType='BUSINESS_ALIAS';title='over limit';body='test';targetId='paidAmount';enabled=$true} 400 'POST'
     } finally {
         $null=Sql "DELETE FROM knowledge_draft_entries WHERE draft_id=$($draft.id) AND title='LIMIT_TEST';"
@@ -87,9 +82,9 @@ try {
     'CFG-01 and role isolation passed'
 
     if ($Stage -in @('preview','build','all')) {
-        $id=[long](Sql "SET time_zone='+00:00'; INSERT INTO orders(order_number,customer_id,order_status,total_amount,created_at) VALUES('$tag',1,'PENDING_SHIPMENT',318,'2026-12-08 15:55:00'); SELECT LAST_INSERT_ID();")
+        $id=[long](Sql "INSERT INTO orders(order_number,customer_id,order_status,total_amount,created_at) VALUES('$tag',1,'PENDING_SHIPMENT',318,'2026-12-08 15:55:00') RETURNING id;")
         try {
-            $null=Sql "SET time_zone='+00:00'; INSERT INTO order_items(order_id,sku_id,sku_code,product_name,category_id,category_name,unit_price,quantity) VALUES($id,1,'HOME-01','家居快照',1,'家居',129,2),($id,2,'DIGITAL-01','数码快照',2,'数码',60,1); INSERT INTO order_events(order_id,event_type,amount,occurred_at) VALUES($id,'PAYMENT',318,'2026-12-08 16:05:00'),($id,'REFUND',318,'2026-12-09 16:08:00');"
+            $null=Sql "INSERT INTO order_items(order_id,sku_id,sku_code,product_name,category_id,category_name,unit_price,quantity,product_id,product_code) VALUES($id,1,'HOME-01','家居快照',1,'家居',129,2,1,'HOME'),($id,2,'DIGITAL-01','数码快照',2,'数码',60,1,2,'DIGITAL'); INSERT INTO order_events(order_id,event_type,amount,occurred_at) VALUES($id,'PAYMENT',318,'2026-12-08 16:05:00'),($id,'REFUND',318,'2026-12-09 16:08:00');"
             $rule=$draft.rules | Where-Object metricId -EQ 'paidAmount'
             $rule.timeField='ORDER_CREATED_AT'
             $draft=Save-Rule $draft $rule
@@ -137,7 +132,7 @@ try {
         Assert-Value (Vector-Count $rebuilt) $built.indexedCount 'Same primary keys upsert without duplicate vectors'
         Assert-Value $built.modelId 'test-hash-v1' 'Explicit test embedding identity'
         $found=Request $admin "/api/admin/knowledge/builds/$($build.version)/search" @{query=$tag;knowledgeType='BUSINESS_ALIAS'} 200 'POST'
-        if ($entryIds[1] -notin $found.entryId) { throw 'Real Milvus version/type search missed candidate alias.' }
+        if ($entryIds[1] -notin $found.entryId) { throw 'Real pgvector version/type search missed candidate alias.' }
         Assert-Value (Sql "SELECT release_version FROM analytics_active_release WHERE singleton_id=1;") 'V1' 'Candidate build keeps active pointer'
         $entry=$draft.entries | Where-Object entryId -EQ $entryIds[1]
         $entry.enabled=$false
@@ -150,8 +145,8 @@ try {
         $oldFound=Request $admin "/api/admin/knowledge/builds/$($build.version)/search" @{query=$tag;knowledgeType='BUSINESS_ALIAS'} 200 'POST'
         if ($entryIds[1] -notin $oldFound.entryId) { throw 'Old frozen snapshot changed after editing draft.' }
         $null=Request $operator "/api/admin/knowledge/builds/$($build.version)/search" @{query=$tag} 403 'POST'
-        docker compose -p $ProjectName stop milvus | Out-Null
-        if ($LASTEXITCODE) { throw 'Could not stop isolated test Milvus.' }
+        # 保留PG及旧版读取，只拒绝测试应用向候选空间写入，模拟pgvector写入失败。
+        $null=Sql "REVOKE INSERT,UPDATE ON knowledge.vectors_64 FROM commerce_app;"
         try {
             $entry=$draft.entries | Where-Object entryId -EQ $entryIds[0]
             $entry.body+=' retry'
@@ -161,8 +156,7 @@ try {
             $failure=Await-Build $failed.version 'FAILED'
             if (!$failure.error) { throw 'Failed index must persist a reason.' }
         } finally {
-            docker compose -p $ProjectName start --wait milvus | Out-Null
-            if ($LASTEXITCODE) { throw 'Could not restore isolated test Milvus.' }
+            $null=Sql "GRANT INSERT,UPDATE ON knowledge.vectors_64 TO commerce_app;"
         }
         $null=Request $admin "/api/admin/knowledge/builds/$($failed.version)/retry" @{} 202 'POST'
         $retried=Await-Build $failed.version
@@ -170,7 +164,7 @@ try {
         $null=Request $admin "/api/admin/knowledge/builds/$($failed.version)/retry" @{} 202 'POST'
         $again=Await-Build $failed.version
         Assert-Value $again.indexedCount $retried.indexedCount 'Idempotent indexed retry'
-        'Real Milvus candidate snapshots, disabled entry isolation, failure and retry passed'
+        'Real pgvector candidate snapshots, disabled entry isolation, failure and retry passed'
     }
 } finally {
     Pop-Location

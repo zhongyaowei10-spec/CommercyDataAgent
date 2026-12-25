@@ -96,7 +96,7 @@ function report(id, modelId) {
   return {
     run: run(id, 'COMPLETED', { modelId }),
     standard,
-    context: { datasetVersionId: 10, datasetHash: 'a'.repeat(64), ruleVersion: id === 20 ? 'V2' : 'V1',
+    context: { databaseEngine: 'POSTGRESQL', databaseVersion: '18.7', dialect: 'POSTGRESQL', database: 'commerce_eval_test', factsSchema: 'evaluation_facts', querySchema: 'evaluation_query', seedVersion: 'golden-pg-v1', queryContractVersion: 'PG-SQL-1', knowledgeSpace: { metric: 'COSINE', algorithm: 'EXACT' }, datasetVersionId: 10, datasetHash: 'a'.repeat(64), ruleVersion: id === 20 ? 'V2' : 'V1',
       schemaVersion: 'S1', knowledgeIndexVersion: 'K1', embeddingId: id === 30 ? 'embed-b' : 'embed-a',
       embeddingDimensions: 8, modelId, promptVersion: 'CHAT-SQL-PROMPT-2', baselineId: 'golden-core',
       baselineHash: 'b'.repeat(64), dataHash: 'c'.repeat(64), asOf: '2026-12-12T04:00:00Z',
@@ -295,6 +295,8 @@ test('逐题报告覆盖四项公式、金额差额、知识来源、N/A/ERROR�
   await expect(page.getByText('必需知识齐全率').first()).toBeVisible();
   await expect(page.getByText(/报告未完成（未完成）/)).toBeVisible();
   await expect(page.getByText(/不能据部分成功样本宣布整批通过/)).toBeVisible();
+  await expect(page.getByRole('region', { name: '配置快照' })).toContainText('POSTGRESQL');
+  await expect(page.getByRole('region', { name: '配置快照' })).toContainText('COSINE / EXACT');
   await expect(page.getByRole('region', { name: '标准审核信息' })).toContainText('reviewer-a');
   await expect(page.getByRole('region', { name: '标准审核信息' })).toContainText('旧口径审核');
   await expect(page.getByText('1095.00').first()).toBeVisible();

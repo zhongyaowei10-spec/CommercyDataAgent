@@ -1,0 +1,14 @@
+{
+  "version": "commerce-sql-eval-pg-v1",
+  "dialect": "POSTGRESQL",
+  "seedVersion": "golden-pg-v1",
+  "sourceCasesHash": "eaf0e8362b264c241bdba9c4f60e528a7d8a098573ca02399f207dffec873e80",
+  "casesHash": "4e9e86e6ffb17626547a33be9819bf4ef76668cb71f5f8424a8a23af5db06e65",
+  "cases": 100,
+  "splitCounts": {
+    "development": 60,
+    "holdout": 20,
+    "validation": 20
+  },
+  "status": "DRAFT_REQUIRES_REVIEW"
+}

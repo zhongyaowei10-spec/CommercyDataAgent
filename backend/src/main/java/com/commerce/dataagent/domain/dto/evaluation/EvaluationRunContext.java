@@ -12,6 +12,17 @@ public class EvaluationRunContext {
     private String baselineId;
     private String baselineHash;
     private String dataHash;
+    /** PG 引擎、隔离数据与检索算法身份，供恢复及报告可比性核对。 */
+    private String databaseEngine;
+    private String databaseVersion;
+    private String dialect;
+    private String database;
+    private String factsSchema;
+    private String querySchema;
+    private String seedVersion;
+    private String queryContractVersion;
+    private com.commerce.dataagent.domain.dto.VectorSpace knowledgeSpace;
+    private com.commerce.dataagent.domain.dto.VectorSpace schemaSpace;
     private String ruleVersion;
     private String schemaVersion;
     private String knowledgeIndexVersion;
@@ -25,8 +36,8 @@ public class EvaluationRunContext {
     private String judgeEngineVersion;
     private String judgePromptVersion;
     private String judgeModel;
-    private String knowledgeCollection;
-    private String schemaCollection;
+    private String knowledgeSpaceId;
+    private String schemaSpaceId;
     private Instant asOf;
     private String timeZone;
     private Integer topK;

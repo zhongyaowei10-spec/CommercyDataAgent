@@ -1,20 +1,21 @@
 <script setup lang="ts">
 import Brand from '../shared/ui/Brand.vue';
 import type { Session } from '../shared/session-client';
+import type { PublicCategory } from '../shared/storefront-client';
 
-defineProps<{ session: Session; cartCount: number }>();
-defineEmits<{ 'open-cart': []; 'sign-out': [] }>();
-
-const categories = ['家居生活', '数码影音', '服饰鞋包', '食品生鲜', '美妆个护', '运动户外'];
+defineProps<{ session: Session; cartCount: number; categories: PublicCategory[];
+  keyword: string; categoryId: number | null }>();
+defineEmits<{ 'open-cart': []; 'open-orders': []; 'sign-out': []; search: []; 'update:keyword': [value: string];
+  'update:categoryId': [value: number | null] }>();
 </script>
 
 <template>
   <div class="shop-shell">
     <div class="utility">
       <div class="wrap">
-        <span>自营正品 · 满 ¥99 包邮 · 7 天无理由退换</span>
+        <span>自营正品 · 全站免运费 · 未发货可申请整单退款</span>
         <nav aria-label="账户">
-          <a href="#orders">我的订单</a>
+          <button type="button" @click="$emit('open-orders')">我的订单</button>
           <a href="#footer">客服</a>
           <span class="who">{{ session.username }}</span>
           <button type="button" @click="$emit('sign-out')">退出登录</button>
@@ -25,8 +26,9 @@ const categories = ['家居生活', '数码影音', '服饰鞋包', '食品生�
     <header class="masthead">
       <div class="wrap">
         <Brand name="橙意集市" sub="自营 · 精选日常好物" tone="shop" />
-        <form class="search" role="search" @submit.prevent>
-          <input type="search" placeholder="搜索 餐桌、耳机、香薰…" aria-label="搜索商品">
+        <form class="search" role="search" @submit.prevent="$emit('search')">
+          <input type="search" placeholder="搜索商品名称或编码" aria-label="搜索商品"
+            :value="keyword" @input="$emit('update:keyword', ($event.target as HTMLInputElement).value)">
           <button type="submit">搜索</button>
         </form>
         <button type="button" class="cart" aria-label="购物车" @click="$emit('open-cart')">
@@ -43,8 +45,11 @@ const categories = ['家居生活', '数码影音', '服饰鞋包', '食品生�
 
     <nav class="cats" aria-label="商品分类">
       <div class="wrap">
-        <span class="all">☰ 全部分类</span>
-        <a v-for="category in categories" :key="category" href="#catalog">{{ category }}</a>
+        <button type="button" class="all" :class="{ selected: categoryId === null }"
+          @click="$emit('update:categoryId', null); $emit('search')">☰ 全部分类</button>
+        <button v-for="category in categories" :key="category.id" type="button"
+          :class="{ selected: categoryId === category.id }"
+          @click="$emit('update:categoryId', category.id); $emit('search')">{{ category.name }}</button>
       </div>
     </nav>
 
@@ -59,25 +64,22 @@ const categories = ['家居生活', '数码影音', '服饰鞋包', '食品生�
         <div>
           <b>橙意集市</b>
           <p>把日常用品做成值得长期使用的东西。</p>
-          <p class="fine">自营仓储 · 顺丰发货 · 售后无忧</p>
+          <p class="fine">自营仓储 · 模拟发货 · 售后无忧</p>
         </div>
         <div>
-          <b>购物指南</b>
-          <a href="#catalog">购物流程</a>
-          <a href="#catalog">支付方式</a>
-          <a href="#catalog">配送说明</a>
+          <b>购物与配送</b>
+          <p>全站免运费，无包邮门槛。</p>
+          <p>演示环境使用模拟支付，不产生真实交易。</p>
         </div>
         <div>
-          <b>售后服务</b>
-          <a href="#orders">退换货政策</a>
-          <a href="#orders">退款说明</a>
-          <a href="#footer">联系客服</a>
+          <b>售后边界</b>
+          <p>未发货订单可申请整单退款，审核通过后按原支付路径模拟退款。</p>
+          <p>已发货与已完成订单不在自助退款范围内。</p>
         </div>
         <div>
-          <b>关于我们</b>
-          <a href="#footer">品牌故事</a>
-          <a href="#footer">线下门店</a>
-          <a href="#footer">加入我们</a>
+          <b>账户与订单</b>
+          <p>登录后可在「我的订单」查看状态与退款进度。</p>
+          <p>修改密码后全部既有会话失效，需要重新登录。</p>
         </div>
       </div>
       <div class="wrap legal">© 2026 橙意集市 · 演示环境，数据为示例</div>
@@ -94,7 +96,7 @@ const categories = ['家居生活', '数码影音', '服饰鞋包', '食品生�
 }
 
 .wrap {
-  width: min(100% - 48px, 1200px);
+  width: calc(100% - 64px);
   margin-inline: auto;
 }
 
@@ -150,7 +152,7 @@ const categories = ['家居生活', '数码影音', '服饰鞋包', '食品生�
 }
 
 .masthead .wrap {
-  height: 84px;
+  height: 76px;
   display: flex;
   align-items: center;
   gap: 28px;
@@ -159,7 +161,7 @@ const categories = ['家居生活', '数码影音', '服饰鞋包', '食品生�
 .search {
   flex: 1;
   display: flex;
-  max-width: 620px;
+  max-width: none;
   height: 44px;
   padding: 3px;
   background: #fff;
@@ -246,7 +248,10 @@ const categories = ['家居生活', '数码影音', '服饰鞋包', '食品生�
 }
 
 .cats a,
+.cats button,
 .cats .all {
+  font: inherit;
+  cursor: pointer;
   flex: none;
   padding: 7px 15px;
   font-size: 13px;
@@ -262,7 +267,14 @@ const categories = ['家居生活', '数码影音', '服饰鞋包', '食品生�
   font-weight: 500;
 }
 
-.cats a:hover {
+.cats button.selected {
+  color: #fff;
+  background: var(--ink);
+  font-weight: 500;
+}
+
+.cats a:hover,
+.cats button:hover:not(.selected) {
   background: #f4f4ef;
 }
 
@@ -333,7 +345,7 @@ const categories = ['家居生活', '数码影音', '服饰鞋包', '食品生�
 
 @media (max-width: 900px) {
   .wrap {
-    width: min(100% - 28px, 1200px);
+    width: calc(100% - 36px);
   }
 
   .masthead .wrap {
@@ -354,4 +366,17 @@ const categories = ['家居生活', '数码影音', '服饰鞋包', '食品生�
     gap: 28px;
   }
 }
+.body { flex: 1; padding-block: 24px; }
+.shop-shell { min-height:100dvh; }
+.footer { background:var(--surface);color:var(--muted);padding:24px 0; }
+.footer b { color:var(--ink); }
+.legal { margin-top:20px;border-color:var(--line); }
+.search { border-color:var(--line);border-radius:8px; }
+.search button { background:var(--accent);color:var(--accent-ink); }
+.cart { border-radius:8px; }
+:deep(.brand.shop .mark) { background:var(--accent); }
+.cats button,.cats .all { height:46px;border:0;border-radius:0;background:transparent;color:var(--muted);padding:0 4px; }
+.cats button.selected { color:var(--accent);background:transparent;border-bottom:2px solid var(--accent); }
+.search button { border-radius:6px; }
+@media(max-width:600px){.utility .wrap{height:auto;min-height:34px;flex-wrap:wrap;padding-block:8px}.utility nav{gap:12px;flex-wrap:wrap}.footer .wrap:first-child{grid-template-columns:1fr}.cats .wrap{overflow-x:auto}.cats button{flex-shrink:0}}
 </style>

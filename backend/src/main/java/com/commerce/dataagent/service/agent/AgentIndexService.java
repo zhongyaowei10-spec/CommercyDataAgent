@@ -29,7 +29,7 @@ public class AgentIndexService {
         String version = analytics.activeVersion();
         KnowledgeBuildPO build = new KnowledgeBuildPO();
         build.setVersion(version); build.setModelId(index.modelId());
-        build.setDimensions(index.dimensions()); build.setCollectionName(index.collectionName());
+        build.setDimensions(index.dimensions()); build.setSpaceId(index.spaceId());
         index.build(build, knowledge.releaseEntries(version));
         knowledge.indexReady(build);
         return Map.of("version", version, "modelId", build.getModelId(), "dimensions", build.getDimensions(), "status", "INDEXED");

@@ -23,7 +23,7 @@ class ExecuteRetrievalToolServiceTest {
     private final Clock clock = Clock.systemUTC();
     private final AgentConversationMapper owners = mock(AgentConversationMapper.class);
     private final SqlCatalogService catalogs = spy(new SqlCatalogService(mock(SqlCatalogMapper.class)));
-    private final SqlKnowledgeService knowledge = spy(new SqlKnowledgeService(mock(KnowledgeMapper.class), null));
+    private final SqlKnowledgeService knowledge = spy(new SqlKnowledgeService(mock(KnowledgeMapper.class), mock(com.commerce.dataagent.integration.vector.KnowledgeVectorIndex.class)));
     private final SqlIndexService indexes = mock(SqlIndexService.class);
     private final SqlIntentModel model = mock(SqlIntentModel.class);
     private final SqlAgentService sql = new SqlAgentService(catalogs, indexes, model, knowledge,

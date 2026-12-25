@@ -4,19 +4,47 @@ import com.commerce.dataagent.integration.SqlDeadline;
 import com.commerce.dataagent.domain.dto.agent.*;
 import com.commerce.dataagent.domain.dto.sql.*;
 import com.commerce.dataagent.domain.rule.sql.*;
+import com.commerce.dataagent.integration.observability.ObservationRecorder;
 import com.commerce.dataagent.service.sql.SqlValidationService;
+import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /** 整对校验成功才发布候选，任何拒绝都不能沿用入口的 QUERY 决定。 */
 @Service
 public class ValidateSqlService {
     private final SqlValidationService validation;
+    private final ObservationRecorder recorder;
 
     public ValidateSqlService(SqlValidationService validation) {
+        this(validation, null);
+    }
+
+    @Autowired
+    public ValidateSqlService(SqlValidationService validation, ObservationRecorder recorder) {
         this.validation = validation;
+        this.recorder = recorder;
     }
 
     public void apply(AgentRunState run) {
+        try {
+            applyInternal(run);
+        } finally {
+            if (recorder != null) {
+                SqlLoopState loop = run.getSqlLoopState();
+                recorder.event("sql.validation", Map.of(
+                        "commerce.outcome", run.getFailureCode() == null ? "VALIDATED" : "REJECTED",
+                        "commerce.status", loop.getNextStep().name(),
+                        "commerce.phase", loop.getPhase().name(),
+                        "commerce.reason.code", loop.getLastValidationCode() == null
+                                ? run.getFailureCode() == null ? "NONE" : run.getFailureCode()
+                                : loop.getLastValidationCode(),
+                        "commerce.repair.count", loop.getRepairCount()));
+            }
+        }
+    }
+
+    private void applyInternal(AgentRunState run) {
         SqlLoopState loop = run.getSqlLoopState();
         loop.setNextStep(SqlLoopState.NextStep.ANSWER);
         loop.setPreviousCandidate(null);

@@ -7,7 +7,7 @@ import java.util.*;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** JSON 对象键规范化后计算标准摘要，避免 MySQL JSON 键顺序变化造成伪冲突。 */
+/** JSON 对象键规范化后计算标准摘要，避免 JSON/jsonb 键顺序变化造成伪冲突。 */
 public final class EvaluationContentHash {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -26,6 +26,8 @@ public final class EvaluationContentHash {
             throw new IllegalStateException(unavailable);
         }
     }
+
+    public String canonicalJson(String value) { return JSON.writeValueAsString(normalize(JSON.readTree(value))); }
 
     private Object normalize(JsonNode node) {
         if (node.isObject()) {

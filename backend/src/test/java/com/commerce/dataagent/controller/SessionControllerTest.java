@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class SessionControllerTest {
 
-    private final SessionController controller = new SessionController();
+    private final SessionController controller = new SessionController(null);
 
     @Test
     void sessionUsesFirstRoleAndSkipsNonRoleAuthorities() {

@@ -1,0 +1,10 @@
+{
+  "container": "commerce-pg-demo-it",
+  "database": "commerce_storefront_test",
+  "dump": "commerce_storefront_test.dump",
+  "dumpSha256": "b6f184efc66f7900ef228a829fee0a08d134f6dc4a4758b21c382de626d8979a",
+  "media": {
+    "DIGITAL-01.png": "82b683bc7a2971995646d7eafaa2bb2437330d47d5dea9eb911380f035fbd27c",
+    "HOME-01.png": "13882bdce531e561cdb08422a9f28340eb34bb76eec1a5b75918dabd13fd86fd"
+  }
+}

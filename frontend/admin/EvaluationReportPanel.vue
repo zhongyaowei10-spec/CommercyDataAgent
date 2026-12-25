@@ -20,6 +20,9 @@ let active = true;
 const configItems = computed(() => {
   const context = report.value?.context ?? {};
   const labels: [string, string][] = [
+    ['databaseEngine', '数据库引擎'], ['databaseVersion', '数据库版本'], ['dialect', 'SQL 方言'],
+    ['database', '基线数据库'], ['factsSchema', '事实空间'], ['querySchema', '授权查询空间'], ['seedVersion', '种子版本'],
+    ['queryContractVersion', '查询契约'], ['knowledgeSpaceId', '业务检索空间'], ['schemaSpaceId', '结构检索空间'],
     ['datasetVersionId', '标准版本 ID'], ['datasetHash', '标准摘要'], ['ruleVersion', '规则版本'],
     ['schemaVersion', '结构目录版本'], ['knowledgeIndexVersion', '知识索引版本'],
     ['embeddingId', 'Embedding 模型'], ['embeddingDimensions', 'Embedding 维度'],
@@ -29,7 +32,10 @@ const configItems = computed(() => {
     ['judgeModel', '评判模型'], ['judgeEngineVersion', '评判引擎'], ['judgePromptVersion', '评判提示版本'],
     ['judgeConfigHash', '评判配置摘要'],
   ];
-  return labels.map(([key, label]) => ({ label, value: context[key] === null || context[key] === undefined ? '—' : String(context[key]) }));
+  const entries = labels.map(([key, label]) => ({ label, value: context[key] === null || context[key] === undefined ? '—' : String(context[key]) }));
+  const space = context.knowledgeSpace as Record<string, unknown> | undefined;
+  if (space) entries.push({ label: '检索度量 / 算法', value: String(space.metric) + ' / ' + String(space.algorithm) });
+  return entries;
 });
 const incomplete = computed(() => {
   const data = report.value;

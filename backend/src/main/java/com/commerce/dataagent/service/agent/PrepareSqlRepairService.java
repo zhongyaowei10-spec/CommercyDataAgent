@@ -5,16 +5,26 @@ import com.commerce.dataagent.domain.dto.sql.*;
 import com.commerce.dataagent.domain.rule.agent.AgentRunTiming;
 import com.commerce.dataagent.domain.rule.sql.SqlLoopPolicy;
 import com.commerce.dataagent.domain.rule.sql.SqlRepairCandidate;
+import com.commerce.dataagent.integration.observability.ObservationRecorder;
 import java.time.Clock;
+import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /** 只准备一次修复输入，不调用模型或执行查询。 */
 @Service
 public class PrepareSqlRepairService {
     private final Clock clock;
+    private final ObservationRecorder recorder;
 
     public PrepareSqlRepairService(Clock clock) {
+        this(clock, null);
+    }
+
+    @Autowired
+    public PrepareSqlRepairService(Clock clock, ObservationRecorder recorder) {
         this.clock = clock;
+        this.recorder = recorder;
     }
 
     public void apply(AgentRunState run) {
@@ -46,6 +56,13 @@ public class PrepareSqlRepairService {
         }
         loop.setRepairCount(1);
         loop.setPhase(SqlLoopState.Phase.REPAIR);
+        if (recorder != null) {
+            recorder.event("sql.repair.prepared", Map.of(
+                    "commerce.outcome", "PREPARED",
+                    "commerce.phase", loop.getPhase().name(),
+                    "commerce.repair.count", loop.getRepairCount(),
+                    "commerce.reason.code", loop.getLastValidationCode() == null ? "NONE" : loop.getLastValidationCode()));
+        }
         run.setSqlAgentResult(null);
         run.setSqlCandidate(null);
         run.setValidatedSql(null);

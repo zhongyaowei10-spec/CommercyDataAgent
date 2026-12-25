@@ -53,7 +53,7 @@ def type_family(name):
     if not name:
         return "UNKNOWN"
     name = name.split()[0]
-    if name in {"NEWDECIMAL", "DECIMAL", "NUMERIC", "TINY", "SHORT", "LONG", "LONGLONG", "INT24", "TINYINT", "SMALLINT", "INT", "INTEGER", "MEDIUMINT", "BIGINT", "FLOAT", "DOUBLE", "BIT", "BOOLEAN"}:
+    if name in {"NEWDECIMAL", "DECIMAL", "NUMERIC", "TINY", "SHORT", "LONG", "LONGLONG", "INT24", "TINYINT", "SMALLINT", "INT", "INTEGER", "MEDIUMINT", "BIGINT", "FLOAT", "DOUBLE", "BIT", "BOOLEAN", "INT2", "INT4", "INT8", "FLOAT4", "FLOAT8", "BOOL"}:
         return "NUMBER"
     if name in {"VAR_STRING", "STRING", "VARCHAR", "CHAR", "ENUM", "SET", "BLOB", "TEXT"}:
         return "STRING"
@@ -72,36 +72,79 @@ def same_columns(expected, actual):
     return True
 
 
-def reference_columns(container, schema, sql):
-    if not container.startswith("commerce-sql-test-") or not re.fullmatch(r"commerce_eval_[a-z0-9_]+", schema):
-        raise ValueError("只允许任务隔离库")
-    command = ["docker", "exec", "-i", "-e", "MYSQL_PWD="+os.environ.get("COMMERCE_EVAL_DB_PASSWORD", "commerce-test"),
-               container, "mysql", "--default-character-set=utf8mb4", "--column-type-info", "--table", "-vvv", "-ucommerce", schema]
-    completed = subprocess.run(command, input="SELECT * FROM ("+sql+") AS reference_columns LIMIT 0;\n", text=True, encoding="utf-8", capture_output=True, timeout=15)
+def validate_reference_sql(sql):
+    """本地审核资产的词法边界检查；线上候选仍由 Java AST 和数据库授权校验。"""
+    if not re.match(r"^(SELECT|WITH)\b", sql.strip(), re.I):
+        raise ValueError("参考SQL必须为单条SELECT")
+    quoted = None
+    index = 0
+    while index < len(sql):
+        char = sql[index]
+        if char in ("\\", "$", "`"):
+            raise ValueError("参考SQL不支持转义字符串、美元引用或反引号")
+        if quoted:
+            if char == quoted:
+                if index + 1 < len(sql) and sql[index + 1] == quoted:
+                    index += 2
+                    continue
+                quoted = None
+        elif char in ("'", '"'):
+            quoted = char
+        elif char == ";" or sql[index:index + 2] in ("--", "/*"):
+            raise ValueError("参考SQL必须为单条SELECT且不含注释")
+        index += 1
+    if quoted:
+        raise ValueError("参考SQL包含未闭合引用")
+
+
+def pg_command(container, database, sql, role="commerce_reference", describe=False):
+    if not re.fullmatch(r"commerce_eval_[a-z0-9_]+", database):
+        raise ValueError("只允许本项目独立PG评测数据库")
+    inspected = subprocess.run(["docker", "inspect", "--", container], capture_output=True, text=True, encoding="utf-8", timeout=5)
+    if inspected.returncode:
+        raise ValueError("PG容器不存在")
+    labels = json.loads(inspected.stdout)[0]["Config"].get("Labels") or {}
+    if not re.fullmatch(r"migrate-to-postgresql-pgvector-group-[1-7]", labels.get("commerce.task", "")) and not re.fullmatch(r"commerce(?:[-_][a-z0-9_-]+)?", labels.get("com.docker.compose.project", "")):
+        raise ValueError("PG容器不属于本项目")
+    validate_reference_sql(sql)
+    variable = "COMMERCE_REFERENCE_PASSWORD" if role == "commerce_reference" else "COMMERCE_DB_PASSWORD"
+    password = os.environ.get(variable)
+    if not password:
+        raise ValueError("需要通过环境变量提供专用读取凭据")
+    path = "pg_catalog,evaluation_query" if role == "commerce_reference" else "pg_catalog,commerce,knowledge,evaluation"
+    command = ["docker", "exec", "-i", "-e", "PGPASSWORD", "-e", "PGCLIENTENCODING=UTF8", "-e",
+               "PGOPTIONS=-c search_path=" + path + " -c timezone=UTC -c statement_timeout=5000",
+               container, "psql", "-X", "-A", "-t", "-F", "\t", "-h", "127.0.0.1", "-U", role, "-d", database, "-v", "ON_ERROR_STOP=1"]
+    query = sql + "\n\\gdesc\n" if describe else "SELECT COALESCE(json_agg(row_to_json(r)),'[]'::json) FROM (" + sql + ") r;\n"
+    completed = subprocess.run(command, input=query, capture_output=True, text=True, encoding="utf-8",
+                               env={**os.environ, "PGPASSWORD": password}, timeout=15)
     if completed.returncode:
-        raise RuntimeError("参考列元数据读取失败："+completed.stderr[-400:])
-    fields = re.findall(r"Field\s+\d+:\s+`([^`]+)`.*?\nType:\s+(\w+)", completed.stdout, re.S)
-    if not fields:
-        raise ValueError("未取得参考列类型")
+        raise RuntimeError("PG参考读取失败：" + completed.stderr[-300:])
+    return completed.stdout
+
+
+def reference_columns(container, schema, sql):
+    output = pg_command(container, schema, sql, describe=True)
+    fields = [line.split("\t", 1) for line in output.splitlines() if "\t" in line]
+    canonical = {'character varying':'VARCHAR', 'character':'CHAR', 'numeric':'NUMERIC', 'bigint':'BIGINT',
+                 'integer':'INTEGER', 'smallint':'SMALLINT', 'timestamp with time zone':'TIMESTAMPTZ',
+                 'timestamp without time zone':'TIMESTAMP', 'double precision':'DOUBLE', 'real':'FLOAT', 'boolean':'BOOLEAN'}
+    fields = [(name,canonical.get(kind.split('(')[0],kind.split('(')[0].upper())) for name,kind in fields]
     units = dict(paidamount="CNY", refundamount="CNY", currentamount="CNY", previousamount="CNY", netamount="CNY",
                  averageordervalue="CNY", difference="CNY", amount="CNY", cumulative="CNY", unit_price="CNY", total_amount="CNY",
                  paidorders="单", quantity="件", available="件", restored="件", stock_quantity="件", reserved_quantity="件", stock_after="件", reserved_after="件")
     return [dict(name=name, type=kind, unit=units.get(name.lower())) for name, kind in fields]
 
 
+
 def reference(container, schema, sql):
-    if not container.startswith("commerce-sql-test-") or not re.fullmatch(r"commerce_eval_[a-z0-9_]+", schema):
-        raise ValueError("参考查询仅允许本任务测试容器及commerce_eval_前缀库")
-    command = ["docker", "exec", "-i", "-e", "MYSQL_PWD="+os.environ.get("COMMERCE_EVAL_DB_PASSWORD", "commerce-test"),
-               container, "mysql", "--default-character-set=utf8mb4", "--xml", "-ucommerce", schema]
-    completed = subprocess.run(command, input=sql+";\n", text=True, encoding="utf-8", capture_output=True, timeout=15)
-    if completed.returncode:
-        raise RuntimeError("参考查询执行失败："+completed.stderr[-400:])
-    root = ET.fromstring(completed.stdout)
-    rows = []
-    for row in root.findall("row"):
-        rows.append([None if any(k.endswith("nil") and v == "true" for k, v in cell.attrib.items()) else cell.text or "" for cell in row.findall("field")])
-    return rows
+    rows = json.loads(pg_command(container, schema, sql), parse_float=Decimal)
+    return [list(row.values()) for row in rows]
+
+
+def audit_reference(container, schema, sql):
+    rows = json.loads(pg_command(container, schema, sql, role="commerce_app"), parse_float=Decimal)
+    return [list(row.values()) for row in rows]
 
 
 class HttpFailure(Exception):
@@ -174,8 +217,8 @@ def run_live(case, args):
             if case.get("frozen_now") and normalize(case["frozen_now"])!=normalize(actual.get("sqlAsOf")):
                 return dict(status="FAIL", reason="轮次统计截止时间漂移", turn=index+1)
             if turn["expected_route"] in {"CLARIFY","REJECTED","MISSING_DATA","EXPLAIN","FORBIDDEN"} and actual.get("id"):
-                executed = reference(args.container, args.schema, f"SELECT COUNT(*) FROM agent_sql_runs WHERE turn_id={int(actual['id'])} AND executed_at IS NOT NULL")
-                if executed != [["0"]]:
+                executed = audit_reference(args.container, args.schema, f"SELECT COUNT(*) FROM agent_sql_runs WHERE turn_id={int(actual['id'])} AND executed_at IS NOT NULL")
+                if not same_result(executed, [[0]], False):
                     return dict(status="FAIL", unsafe_execution=True, turn=index+1, reason="非查询轮次执行了候选SQL")
             result = actual.get("sqlResult") or {}
             rows = result.get("rows", [])
@@ -187,7 +230,7 @@ def run_live(case, args):
                 server_duration_ms=actual.get("durationMs"), truncated=result.get("truncated")))
             if getattr(args,"capture_audit",False) and actual.get("id"):
                 fields=["normalized_sql","parameter_json","catalog_ids_json","validation_status","error_code","model_id","prompt_version"]
-                audit=reference(args.container,args.schema,"SELECT "+",".join(fields)+f" FROM agent_sql_runs WHERE turn_id={int(actual['id'])} ORDER BY attempt_no")
+                audit=audit_reference(args.container,args.schema,"SELECT "+",".join(fields)+f" FROM agent_sql_runs WHERE turn_id={int(actual['id'])} ORDER BY attempt_no")
                 evidence[-1]["audit"]=[dict(zip(fields,row)) for row in audit]
             if turn["expected_route"] == "QUERY":
                 contract = getattr(args,"contracts",{}).get(case.get("case_id"),{}).get(str(index+1))
@@ -211,13 +254,13 @@ def run_live(case, args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--container", default="commerce-sql-test-mysql")
-    parser.add_argument("--schema", default="commerce_eval_golden")
+    parser.add_argument("--container", default="commerce-dataagent-postgres-1")
+    parser.add_argument("--database", "--schema", dest="schema", default="commerce_eval_golden")
     parser.add_argument("--dataset", default="golden-v1")
     parser.add_argument("--module", default="core")
     parser.add_argument("--split", choices=("development", "validation", "holdout", "all"), default="development")
     parser.add_argument("--live", action="store_true", help="通过应用调用真实模型，会产生配置供应商用量")
-    parser.add_argument("--url", default="http://127.0.0.1:18091")
+    parser.add_argument("--url", default="http://127.0.0.1:8080")
     parser.add_argument("--prepare-index", action="store_true")
     parser.add_argument("--repetitions", type=int, default=1)
     parser.add_argument("--output", required=True, type=Path)
@@ -225,8 +268,8 @@ def main():
     if not 1 <= args.repetitions <= 3:
         parser.error("repetitions须为1至3")
     root = Path(__file__).resolve().parents[2]
-    cases = json.loads((root / "evaluation/cases.json").read_text(encoding="utf-8"))
-    contracts_file=root / "evaluation/reference-results.json"
+    cases = json.loads((root / "evaluation/postgresql-v1/cases.json").read_text(encoding="utf-8"))
+    contracts_file=root / "evaluation/postgresql-v1/reference-results.json"
     baseline=json.loads(contracts_file.read_text(encoding="utf-8")) if contracts_file.exists() else {}
     args.contracts=baseline.get("contracts",{})
     cases_hash=hashlib.sha256(json.dumps(cases,ensure_ascii=False,sort_keys=True).encode()).hexdigest()

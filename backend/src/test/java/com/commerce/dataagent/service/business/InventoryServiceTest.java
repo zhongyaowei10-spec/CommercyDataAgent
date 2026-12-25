@@ -18,16 +18,14 @@ import org.springframework.transaction.annotation.Transactional;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest(classes = CommerceApplication.class, properties = {
-    "spring.datasource.url=jdbc:mysql://127.0.0.1:13319/commerce?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true",
-    "spring.datasource.username=commerce", "spring.datasource.password=commerce-test",
+    "spring.datasource.url=jdbc:postgresql://127.0.0.1:15439/commerce_business_test",
+    "spring.datasource.username=commerce_app", "spring.datasource.password=app-test",
     "commerce.knowledge.poll-delay=600000"
 })
 @ActiveProfiles({"demo", "agent-model-test", "knowledge-index-test"})
-@EnabledIfEnvironmentVariable(named = "COMMERCE_BUSINESS_IT", matches = "true")
+@EnabledIfEnvironmentVariable(named = "COMMERCE_PG_BUSINESS_IT", matches = "true")
 @Transactional
 class InventoryServiceTest {
-    @org.springframework.test.context.bean.override.mockito.MockitoBean(name="knowledgeMilvusClient")
-    io.milvus.client.MilvusServiceClient milvus;
     @Autowired InventoryService inventory;
     @Autowired CatalogService catalog;
     @Autowired JdbcTemplate jdbc;
@@ -72,12 +70,12 @@ class InventoryServiceTest {
     @Test
     void databaseRejectsSecondOpeningAndWrongMovementKindEvenWithNewKeys() {
         org.springframework.dao.DataAccessException failure=assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update("INSERT INTO inventory_movements(sku_id,sequence_no,movement_type,stock_delta,reserved_delta,stock_before,stock_after,reserved_before,reserved_after,source_type,source_id,idempotency_key,actor_type,occurred_at) VALUES(1,100,'OPENING',20,0,0,20,0,0,'FIXTURE','duplicate','second-opening','SYSTEM',CURRENT_TIMESTAMP(6))"));
-        assertEquals(3819,((java.sql.SQLException)failure.getMostSpecificCause()).getErrorCode());
+        assertEquals("23514",((java.sql.SQLException)failure.getMostSpecificCause()).getSQLState());
     }
     @Test
     void databaseRejectsReserveThatActuallyChangesStock() {
         org.springframework.dao.DataAccessException failure=assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update("INSERT INTO inventory_movements(sku_id,sequence_no,movement_type,stock_delta,reserved_delta,stock_before,stock_after,reserved_before,reserved_after,order_id,source_type,source_id,idempotency_key,actor_type,occurred_at) VALUES(1,100,'RESERVE',10,0,20,30,0,0,1,'FIXTURE','bad','wrong-kind','SYSTEM',CURRENT_TIMESTAMP(6))"));
-        assertEquals(3819,((java.sql.SQLException)failure.getMostSpecificCause()).getErrorCode());
+        assertEquals("23514",((java.sql.SQLException)failure.getMostSpecificCause()).getSQLState());
     }
 
     @Test

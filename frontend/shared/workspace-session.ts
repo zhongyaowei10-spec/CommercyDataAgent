@@ -2,7 +2,7 @@ import { inject, type InjectionKey, type ShallowRef } from 'vue';
 import { createTradeClient, TradeError, type TradeClient } from './trade-client';
 
 export type WorkspaceSession = {
-  trade: TradeClient;
+  trade: Required<TradeClient>;
   isActive(): boolean;
   invalidate(): void;
 };
@@ -30,8 +30,8 @@ export function createWorkspaceSession(onExpired: () => void, request: typeof fe
   return { trade, isActive: () => active, invalidate };
 }
 
-export function useWorkspaceTrade(): TradeClient {
+export function useWorkspaceTrade(): Required<TradeClient> {
   const session = inject(workspaceSessionKey)?.value;
-  if (!session) throw new Error('后台工作区尚未建立登录会话。');
+  if (!session) throw new Error('当前页面尚未建立登录会话。');
   return session.trade;
 }

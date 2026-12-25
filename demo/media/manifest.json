@@ -1,0 +1,32 @@
+[
+  {
+    "file": "HOME-01.png",
+    "sha256": "13882bdce531e561cdb08422a9f28340eb34bb76eec1a5b75918dabd13fd86fd",
+    "purpose": "V014 历史占位资产，保留以兼容旧数据库"
+  },
+  {
+    "file": "DIGITAL-01.png",
+    "sha256": "82b683bc7a2971995646d7eafaa2bb2437330d47d5dea9eb911380f035fbd27c",
+    "purpose": "V014 历史占位资产，保留以兼容旧数据库"
+  },
+  {
+    "file": "storage-basket.jpg",
+    "sha256": "59252921b1bed88dd5d2a08bc3a11709698b556f9e28b40d4d7104bf37c85a89",
+    "productCode": "PRODUCT-1",
+    "categoryCode": "CAT-1",
+    "categoryName": "家居",
+    "author": "Ron Lach",
+    "source": "https://www.pexels.com/photo/bags-with-a-bed-linen-sticking-out-from-the-inside-10554836/",
+    "license": "https://www.pexels.com/license/"
+  },
+  {
+    "file": "usb-cable.jpg",
+    "sha256": "bb1772fbc51b68ac5a6cddca8e04311dde0c27993eb6b2ffa33e6b895aa1daeb",
+    "productCode": "PRODUCT-2",
+    "categoryCode": "CAT-2",
+    "categoryName": "数码",
+    "author": "ready made",
+    "source": "https://www.pexels.com/photo/usb-c-cable-on-white-surface-3921713/",
+    "license": "https://www.pexels.com/license/"
+  }
+]

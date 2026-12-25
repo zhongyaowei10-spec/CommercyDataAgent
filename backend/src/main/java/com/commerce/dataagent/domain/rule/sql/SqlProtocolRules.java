@@ -35,7 +35,9 @@ public final class SqlProtocolRules {
         if (task==null || !Integer.valueOf(1).equals(task.getProtocolVersion()) || task.getRunId()==null || task.getRunId().isBlank()
             || task.getQuestion()==null || task.getQuestion().isBlank() || task.getGoal()==null || task.getGoal().isBlank() || task.getConditions()==null
             || task.getReleaseVersion()==null || task.getSchemaVersion()==null || task.getAsOf()==null || task.getRemainingMillis()<1 || task.getRemainingMillis()>45000
-            || task.getCatalog()==null || !task.getSchemaVersion().equals(task.getCatalog().version()) || !task.getReleaseVersion().equals(task.getCatalog().ruleVersion())
+            || task.getCatalog()==null || !"POSTGRESQL".equals(task.getCatalog().dialect())
+            || !"PG-SQL-1".equals(task.getCatalog().queryContractVersion()) || task.getCatalog().database()==null || task.getCatalog().database().isBlank()
+            || !task.getSchemaVersion().equals(task.getCatalog().version()) || !task.getReleaseVersion().equals(task.getCatalog().ruleVersion())
             || task.getFilters()==null || task.getHistory()==null || task.getHistory().size()>12 || task.getRequiredFacts()==null) {
             throw new IllegalArgumentException("SQL任务协议无效。");
         }

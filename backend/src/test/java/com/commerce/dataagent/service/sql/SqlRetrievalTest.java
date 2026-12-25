@@ -20,7 +20,7 @@ class SqlRetrievalTest {
         KnowledgeBuildPO build = new KnowledgeBuildPO();
         build.setVersion("v");
         build.setStatus("INDEXED");
-        when(mapper.releaseIndex("v", null, 0)).thenReturn(build);
+        when(mapper.releaseIndex("v", null, 0, null)).thenReturn(build);
         List<String> types = List.of("BUSINESS_ALIAS","METRIC_DEFINITION","QUESTION_EXAMPLE","FIELD_DEFINITION");
         List<KnowledgeEntry> entries = new ArrayList<>();
         List<KnowledgeSearchVO> hits = new ArrayList<>();
@@ -60,7 +60,7 @@ class SqlRetrievalTest {
         KnowledgeBuildPO build = new KnowledgeBuildPO();
         build.setVersion("v");
         build.setStatus("INDEXED");
-        when(mapper.releaseIndex("v", null, 0)).thenReturn(build);
+        when(mapper.releaseIndex("v", null, 0, null)).thenReturn(build);
         when(index.search(eq(build), eq("实付"), eq("BUSINESS_ALIAS"), anyInt()))
                 .thenThrow(new IllegalStateException("index unavailable"));
         SqlKnowledgeService service = new SqlKnowledgeService(mapper, index);

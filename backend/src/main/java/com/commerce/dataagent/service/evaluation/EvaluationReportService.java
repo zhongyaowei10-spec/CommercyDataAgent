@@ -458,7 +458,7 @@ public class EvaluationReportService {
                 hitView.setRank(hit.getRank());
                 hitView.setEntryId(hit.getEntryId());
                 hitView.setVersion(hit.getVersion());
-                hitView.setScore(hit.getScore());
+                hitView.setScore(hit.getScore());hitView.setDistance(hit.getDistance());hitView.setSpaceId(hit.getSpaceId());
                 hitView.setReason(hit.getReason());
                 hitView.setKnowledgeType(hit.getKnowledgeType());
                 hitView.setTitle(hit.getTitle());
@@ -631,6 +631,14 @@ public class EvaluationReportService {
         return run;
     }
 
+    /** 模型可作为实验变量，距离/维度/算法/配置与隔离范围必须相同才可比较。 */
+    private boolean compatibleSpaces(com.commerce.dataagent.domain.dto.VectorSpace left,com.commerce.dataagent.domain.dto.VectorSpace right) {
+        return left!=null && right!=null && left.dimensions()==right.dimensions()
+                && Objects.equals(left.backendVersion(),right.backendVersion()) && Objects.equals(left.metric(),right.metric())
+                && Objects.equals(left.algorithm(),right.algorithm()) && Objects.equals(left.configDigest(),right.configDigest())
+                && Objects.equals(left.namespace(),right.namespace()) && Objects.equals(left.kind(),right.kind());
+    }
+
     private EvaluationReportComparisonVO compareReports(EvaluationReportVO base, EvaluationReportVO target) {
         EvaluationReportComparisonVO comparison = new EvaluationReportComparisonVO();
         comparison.setBase(base);
@@ -644,6 +652,20 @@ public class EvaluationReportService {
         }
         if (!caseKeys(base).equals(caseKeys(target))) {
             reasons.add("样本集合不同：不能直接计算同题差值。");
+        }
+        EvaluationRunContext engineLeft=base.getContext();EvaluationRunContext engineRight=target.getContext();
+        if(engineLeft.getDatabaseEngine()==null || engineRight.getDatabaseEngine()==null
+                || !Objects.equals(engineLeft.getDatabaseEngine(),engineRight.getDatabaseEngine())
+                || !Objects.equals(engineLeft.getDatabaseVersion(),engineRight.getDatabaseVersion())
+                || !Objects.equals(engineLeft.getDialect(),engineRight.getDialect())
+                || !Objects.equals(engineLeft.getQueryContractVersion(),engineRight.getQueryContractVersion())
+                || !Objects.equals(engineLeft.getSeedVersion(),engineRight.getSeedVersion())
+                || !Objects.equals(engineLeft.getFactsSchema(),engineRight.getFactsSchema()) || !Objects.equals(engineLeft.getQuerySchema(),engineRight.getQuerySchema())
+                || engineLeft.getKnowledgeSpace()==null || engineRight.getKnowledgeSpace()==null
+                || engineLeft.getSchemaSpace()==null || engineRight.getSchemaSpace()==null
+                || !compatibleSpaces(engineLeft.getKnowledgeSpace(),engineRight.getKnowledgeSpace())
+                || !compatibleSpaces(engineLeft.getSchemaSpace(),engineRight.getSchemaSpace())) {
+            reasons.add("数据库引擎、方言、种子或检索度量/算法/空间不兼容：只并排展示。");
         }
         if (!Objects.equals(base.getContext().getBaselineHash(), target.getContext().getBaselineHash())
                 || !Objects.equals(base.getContext().getDataHash(), target.getContext().getDataHash())) {

@@ -132,12 +132,13 @@ class EvaluationReportServiceTest {
         context.setJudgeEngineVersion("ragas-0.4.4");
         context.setJudgePromptVersion("faithfulness-zh-v1");
         context.setJudgeModel("deepseek-chat");
-        context.setKnowledgeCollection("knowledge");
-        context.setSchemaCollection("schema");
+        context.setKnowledgeSpaceId("knowledge");
+        context.setSchemaSpaceId("schema");
         context.setAsOf(Instant.parse("2026-12-12T04:00:00Z"));
         context.setTimeZone("Asia/Shanghai");
         context.setTopK(topK);
         context.setMode("FULL_AGENT");
+        com.commerce.dataagent.service.evaluation.PgEvaluationTestSupport.identity(context);
         return context;
     }
 
@@ -635,5 +636,20 @@ class EvaluationReportServiceTest {
             assertThrows(AccessDeniedException.class, () -> service.compare(1L, 2L));
         }
         verifyNoInteractions(runs, versions, datasets, samples, cases, attempts, scores, retrievals, links, references, registry);
+    }
+
+    @Test
+    void rejectsLegacyEngineAndDifferentVectorAlgorithmWithoutInventingDeltas() {
+        addStandard(1,10,"PG标准","V1","reviewer");
+        EvaluationRunContext base=context(10,"V1","model","embed","d".repeat(64),5);
+        long baseline=addRun(10,base);
+        EvaluationRunContext legacy=context(10,"V1","model","embed","d".repeat(64),5);
+        legacy.setDatabaseEngine("MYSQL");
+        EvaluationReportComparisonVO result=service.compare(baseline,addRun(10,legacy));
+        assertFalse(result.getComparable());assertTrue(result.getMetricDeltas().isEmpty());
+        EvaluationRunContext changed=context(10,"V1","model","embed","d".repeat(64),5);
+        com.commerce.dataagent.domain.dto.VectorSpace space=changed.getKnowledgeSpace();
+        changed.setKnowledgeSpace(new com.commerce.dataagent.domain.dto.VectorSpace(space.id(),space.backendVersion(),space.modelId(),space.dimensions(),space.metric(),"HNSW",space.configDigest(),space.namespace(),space.kind()));
+        assertFalse(service.compare(baseline,addRun(10,changed)).getComparable());
     }
 }

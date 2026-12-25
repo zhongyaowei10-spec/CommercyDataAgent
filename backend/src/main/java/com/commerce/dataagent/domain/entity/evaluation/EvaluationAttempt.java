@@ -14,5 +14,6 @@ public class EvaluationAttempt {
     private String status;
     private String snapshotJson;
     private String errorCode;
+    private String traceId;
     private Instant createdAt;
 }

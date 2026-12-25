@@ -49,12 +49,13 @@ class EvaluationReferenceServiceTest {
         context.setEmbeddingDimensions(64);
         context.setModelId("model-test");
         context.setPromptVersion("CHAT-SQL-PROMPT-2");
-        context.setKnowledgeCollection("eval_knowledge");
-        context.setSchemaCollection("eval_schema");
+        context.setKnowledgeSpaceId("eval_knowledge");
+        context.setSchemaSpaceId("eval_schema");
         context.setAsOf(Instant.parse("2026-12-12T04:00:00Z"));
         context.setTimeZone("Asia/Shanghai");
         context.setTopK(5);
         context.setMode("FULL_AGENT");
+        com.commerce.dataagent.service.evaluation.PgEvaluationTestSupport.identity(context);
         return context;
     }
 

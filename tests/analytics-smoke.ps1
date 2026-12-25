@@ -1,6 +1,7 @@
 param([string] $ProjectName = 'commerce-dataagent-task3-test')
 
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/pg-smoke-support.ps1"
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
     if ($ProjectName -notmatch '-test$') { throw 'Use an isolated test Compose project.' }
@@ -11,7 +12,7 @@ try {
         if ($actual -ne $expected) { throw "$label expected [$expected], got [$actual]" }
     }
     function Sql([string] $statement) {
-        $result = $statement | docker compose -p $ProjectName exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql --default-character-set=utf8mb4 -N -u "$MYSQL_USER" "$MYSQL_DATABASE"'
+        $result = Invoke-PgSmokeSql $ProjectName $statement
         if ($LASTEXITCODE) { throw 'Analytics fixture SQL failed.' }
         $result
     }
@@ -39,11 +40,11 @@ try {
     $fixture = "MET-$([guid]::NewGuid().ToString('N'))"
     $ids = @()
     try {
-        $homeSku = [long](Sql "INSERT INTO skus (sku_code, name, category_id, unit_price, stock_quantity) VALUES ('$fixture-H','指标家居',1,129,20); SELECT LAST_INSERT_ID();")
-        $digitalSku = [long](Sql "INSERT INTO skus (sku_code, name, category_id, unit_price, stock_quantity) VALUES ('$fixture-D','指标数码',2,60,20); SELECT LAST_INSERT_ID();")
+        $homeSku = [long](Sql "INSERT INTO skus (sku_code, name, category_id, unit_price, stock_quantity, product_id) VALUES ('$fixture-H','指标家居',1,129,20,1) RETURNING id;")
+        $digitalSku = [long](Sql "INSERT INTO skus (sku_code, name, category_id, unit_price, stock_quantity, product_id) VALUES ('$fixture-D','指标数码',2,60,20,2) RETURNING id;")
         $ids = @($homeSku, $digitalSku)
-        $orderId = [long](Sql "SET time_zone='+00:00'; INSERT INTO orders (order_number,customer_id,order_status,total_amount,created_at) VALUES ('$fixture',1,'PENDING_SHIPMENT',318,'2026-12-08 15:55:00'); SELECT LAST_INSERT_ID();")
-        $null = Sql "SET time_zone='+00:00'; INSERT INTO order_items (order_id,sku_id,sku_code,product_name,category_id,category_name,unit_price,quantity) VALUES ($orderId,$homeSku,'$fixture-H','指标家居',1,'家居',129,2),($orderId,$digitalSku,'$fixture-D','指标数码',2,'数码',60,1); INSERT INTO order_events (order_id,event_type,amount,occurred_at) VALUES ($orderId,'PAYMENT',318,'2026-12-08 16:05:00');"
+        $orderId = [long](Sql "INSERT INTO orders (order_number,customer_id,order_status,total_amount,created_at) VALUES ('$fixture',1,'PENDING_SHIPMENT',318,'2026-12-08 15:55:00') RETURNING id;")
+        $null = Sql "INSERT INTO order_items (order_id,sku_id,sku_code,product_name,category_id,category_name,unit_price,quantity,product_id,product_code) VALUES ($orderId,$homeSku,'$fixture-H','指标家居',1,'家居',129,2,1,'HOME'),($orderId,$digitalSku,'$fixture-D','指标数码',2,'数码',60,1,2,'DIGITAL'); INSERT INTO order_events (order_id,event_type,amount,occurred_at) VALUES ($orderId,'PAYMENT',318,'2026-12-08 16:05:00');"
 
         $data = Get-Data $operator "$prefix/dashboard?$dates"
         Assert-Value $data.ruleVersion 'V1' 'Fixed release'
@@ -66,7 +67,7 @@ try {
         $null = Sql "UPDATE skus SET category_id=2, unit_price=159, name='Updated' WHERE id=$homeSku;"
         $historical = Get-Data $operator "$prefix/dashboard?$dates&categoryId=1"
         Assert-Value $historical.metrics.paidAmount 258 'Historical snapshot amount and category'
-        $null = Sql "SET time_zone='+00:00'; INSERT INTO order_events (order_id,event_type,amount,occurred_at) VALUES ($orderId,'REFUND',318,'2026-12-09 16:08:00');"
+        $null = Sql "INSERT INTO order_events (order_id,event_type,amount,occurred_at) VALUES ($orderId,'REFUND',318,'2026-12-09 16:08:00');"
         $refund = Get-Data $operator "$prefix/dashboard?startDate=2026-12-10&endDate=2026-12-10"
         Assert-Value $refund.metrics.paidAmount 0 'MET-03 no payment on refund day'
         Assert-Value $refund.metrics.refundAmount 318 'MET-03 refund day'
@@ -80,9 +81,9 @@ try {
         Assert-Value $zero.comparison.paidChangePercent $null 'MET-06 percentage unavailable'
         Assert-Value $zero.comparison.ruleVersion $zero.ruleVersion 'Comparison pins release'
 
-        $before = [long](Sql "SET time_zone='+00:00'; INSERT INTO orders (order_number,customer_id,order_status,total_amount,created_at) VALUES ('$fixture-BEFORE',1,'COMPLETED',100,'2026-12-01 16:00:00'); SELECT LAST_INSERT_ID();")
-        $cutoff = [long](Sql "SET time_zone='+00:00'; INSERT INTO orders (order_number,customer_id,order_status,total_amount,created_at) VALUES ('$fixture-CUTOFF',1,'COMPLETED',900,'2026-12-01 16:00:00'); SELECT LAST_INSERT_ID();")
-        $null = Sql "SET time_zone='+00:00'; INSERT INTO order_items (order_id,sku_id,sku_code,product_name,category_id,category_name,unit_price,quantity) VALUES ($before,$homeSku,'$fixture-H','指标家居',1,'家居',100,1),($cutoff,$homeSku,'$fixture-H','指标家居',1,'家居',900,1); INSERT INTO order_events (order_id,event_type,amount,occurred_at) VALUES ($before,'PAYMENT',100,'2026-12-02 15:59:59'),($cutoff,'PAYMENT',900,'2026-12-02 16:00:00');"
+        $before = [long](Sql "INSERT INTO orders (order_number,customer_id,order_status,total_amount,created_at) VALUES ('$fixture-BEFORE',1,'COMPLETED',100,'2026-12-01 16:00:00') RETURNING id;")
+        $cutoff = [long](Sql "INSERT INTO orders (order_number,customer_id,order_status,total_amount,created_at) VALUES ('$fixture-CUTOFF',1,'COMPLETED',900,'2026-12-01 16:00:00') RETURNING id;")
+        $null = Sql "INSERT INTO order_items (order_id,sku_id,sku_code,product_name,category_id,category_name,unit_price,quantity,product_id,product_code) VALUES ($before,$homeSku,'$fixture-H','指标家居',1,'家居',100,1,1,'HOME'),($cutoff,$homeSku,'$fixture-H','指标家居',1,'家居',900,1,1,'HOME'); INSERT INTO order_events (order_id,event_type,amount,occurred_at) VALUES ($before,'PAYMENT',100,'2026-12-02 15:59:59'),($cutoff,'PAYMENT',900,'2026-12-02 16:00:00');"
         $comparison = Get-Data $operator "$prefix/dashboard?$dates&compare=true"
         Assert-Value $comparison.comparison.previousMetrics.paidAmount 100 'MET-05 cutoff excluded'
         Assert-Value $comparison.comparison.paidDifference 218 'MET-05 difference'

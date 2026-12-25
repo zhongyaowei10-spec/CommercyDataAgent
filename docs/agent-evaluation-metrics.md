@@ -105,4 +105,4 @@
 
 ## 交叉对账与验证
 
-`EvaluationReferenceMySqlTest` 在隔离 MySQL 中装载固定核心账本（实付 1095.00 元、成功退款 279.00 元），通过参考查询 MyBatis 路径与同版 V1 `AnalyticsService` 共享指标分别计算，并使用 `EvaluationResultComparison` 相互核对。固定仓库资产 J01 的 `1095.00` 标准也由单元测试回归。该验证只证明确定性对账链路，不代表真实模型通过率。
+`EvaluationReferencePostgresTest` 在隔离 PostgreSQL 中装载固定核心账本（实付 1095.00 元、成功退款 279.00 元），通过参考查询 MyBatis 路径与同版 V1 `AnalyticsService` 共享指标分别计算，并使用 `EvaluationResultComparison` 相互核对。固定仓库资产 J01 的 `1095.00` 标准也由单元测试回归。该验证只证明确定性对账链路，不代表真实模型通过率。

@@ -10,7 +10,7 @@ public interface EvaluationFixtureMapper {
     @Select("SELECT COUNT(*) FROM orders")
     int orderCount();
 
-    @Select("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name LIKE 'evaluation_%'")
+    @Select("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'evaluation' AND table_name LIKE 'evaluation_%'")
     int evaluationTableCount();
 
     @Delete("DELETE FROM evaluation_datasets WHERE id = #{id}")

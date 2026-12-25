@@ -1,29 +1,21 @@
 package com.commerce.dataagent.integration.vector;
-import com.commerce.dataagent.integration.SqlDeadline;
 
 import com.commerce.dataagent.integration.embedding.KnowledgeEmbeddingModel;
-import io.milvus.client.MilvusServiceClient;
+import com.commerce.dataagent.mapper.vector.PgVectorMapper;
 import org.springframework.stereotype.Component;
 
-/** 独立集合避免SQL目录挤占原指标知识的TopK召回。 */
+/** 结构目录以独立空间类型隔离，不挤占业务知识召回。 */
 @Component
 public class SqlSchemaVectorIndex extends KnowledgeVectorIndex {
-    public SqlSchemaVectorIndex(MilvusServiceClient client,KnowledgeEmbeddingModel embedding) { super(client,embedding); }
-    private final java.util.concurrent.ThreadPoolExecutor recalls=new java.util.concurrent.ThreadPoolExecutor(0,4,30,java.util.concurrent.TimeUnit.SECONDS,
-        new java.util.concurrent.SynchronousQueue<>(),task->{ Thread t=new Thread(task,"sql-schema-recall");t.setDaemon(true);return t; });
+    public SqlSchemaVectorIndex(PgVectorMapper mapper,KnowledgeEmbeddingModel embedding) { super(mapper,embedding); }
+    @Override protected String kind() { return "SCHEMA"; }
+    /** 顺序召回沿用原六秒上限，Embedding 与 MyBatis 共用单调预算。 */
     @Override public java.util.List<com.commerce.dataagent.domain.vo.KnowledgeSearchVO> search(
             com.commerce.dataagent.domain.po.KnowledgeBuildPO build,String question,String type,int limit) {
-        java.util.concurrent.Future<java.util.List<com.commerce.dataagent.domain.vo.KnowledgeSearchVO>> task;
-        long timeout = SqlDeadline.remaining(6000);
-        io.milvus.shaded.io.grpc.Context context = io.milvus.shaded.io.grpc.Context.current();
-        try {
-            task = recalls.submit(context.wrap(() -> super.search(build, question, type, limit)));
+        try (com.commerce.dataagent.integration.SqlDeadline ignored=com.commerce.dataagent.integration.SqlDeadline.open(6000)) {
+            java.util.List<com.commerce.dataagent.domain.vo.KnowledgeSearchVO> found=super.search(build,question,type,limit);
+            com.commerce.dataagent.integration.SqlDeadline.remaining(6000);
+            return found;
         }
-        catch (java.util.concurrent.RejectedExecutionException busy) { throw new IllegalStateException("SQL目录召回繁忙。"); }
-        try { return task.get(timeout,java.util.concurrent.TimeUnit.MILLISECONDS); }
-        catch (InterruptedException interrupted) { task.cancel(true);Thread.currentThread().interrupt();throw new IllegalStateException("SQL目录召回中断。"); }
-        catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException failure) { task.cancel(true);throw new IllegalStateException("SQL目录召回失败或超时。"); }
     }
-    @jakarta.annotation.PreDestroy public void close() { recalls.shutdownNow(); }
-    @Override public String collectionName() { return "sql_"+super.collectionName(); }
 }

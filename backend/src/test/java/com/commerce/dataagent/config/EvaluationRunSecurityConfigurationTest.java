@@ -3,6 +3,7 @@ package com.commerce.dataagent.config;
 import com.commerce.dataagent.controller.evaluation.EvaluationRunController;
 import com.commerce.dataagent.domain.vo.evaluation.EvaluationRunVO;
 import com.commerce.dataagent.exception.EvaluationFailure;
+import com.commerce.dataagent.mapper.AccountMapper;
 import com.commerce.dataagent.service.evaluation.EvaluationRunService;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,6 +36,7 @@ class EvaluationRunSecurityConfigurationTest {
     }
 
     @Autowired MockMvc mvc;
+    @MockitoBean AccountMapper accounts;
     @MockitoBean EvaluationRunService service;
 
     @BeforeEach

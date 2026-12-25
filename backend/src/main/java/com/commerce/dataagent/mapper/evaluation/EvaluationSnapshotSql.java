@@ -15,8 +15,8 @@ public final class EvaluationSnapshotSql {
             String column = columns.get(i);
             if (!column.matches("[a-z_][a-z0-9_]{0,63}")) { throw new IllegalArgumentException("基线列无效。"); }
             if (i>0) { sql.append(","); }
-            sql.append('`').append(column).append('`');
+            sql.append('"').append(column).append('"');
         }
-        return sql.append(" FROM `").append(table).append("` LIMIT 100001").toString();
+        return sql.append(" FROM \"").append(table).append("\" LIMIT 100001").toString();
     }
 }

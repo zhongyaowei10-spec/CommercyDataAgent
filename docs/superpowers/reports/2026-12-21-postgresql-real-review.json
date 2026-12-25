@@ -1,0 +1,170 @@
+{
+  "scope": "REVIEW_REFERENCE_ONLY_NOT_AGENT_RESULTS",
+  "reviewPackageSha256": "50f2928ba5b1de8fca4b66f24e81342597c7387241e87fd94e6553d4a837eb76",
+  "baselineId": "pg-real-v1",
+  "manifestHash": "daa2871ab5a2badec8716cc85bdece311111d0aa0069216fe4775b2482d57270",
+  "records": [
+    {
+      "caseKey": "B06",
+      "status": "REFERENCE_MATCHED",
+      "expected": [
+        [
+          "537.00"
+        ]
+      ],
+      "actual": [
+        [
+          "537.00"
+        ]
+      ],
+      "actualColumns": [
+        {
+          "name": "paidamount",
+          "type": "NUMERIC",
+          "unit": "CNY"
+        }
+      ]
+    },
+    {
+      "caseKey": "B07",
+      "status": "REFERENCE_MATCHED",
+      "expected": [
+        [
+          "3"
+        ]
+      ],
+      "actual": [
+        [
+          3
+        ]
+      ],
+      "actualColumns": [
+        {
+          "name": "paidorders",
+          "type": "BIGINT",
+          "unit": "单"
+        }
+      ]
+    },
+    {
+      "caseKey": "J01",
+      "status": "REFERENCE_MATCHED",
+      "expected": [
+        [
+          "1095.00"
+        ]
+      ],
+      "actual": [
+        [
+          "1095.00"
+        ]
+      ],
+      "actualColumns": [
+        {
+          "name": "paidamount",
+          "type": "NUMERIC",
+          "unit": "CNY"
+        }
+      ]
+    },
+    {
+      "caseKey": "J07",
+      "status": "REFERENCE_MATCHED",
+      "expected": [
+        [
+          "1",
+          "7"
+        ],
+        [
+          "2",
+          "4"
+        ]
+      ],
+      "actual": [
+        [
+          1,
+          7
+        ],
+        [
+          2,
+          4
+        ]
+      ],
+      "actualColumns": [
+        {
+          "name": "dimension",
+          "type": "BIGINT",
+          "unit": null
+        },
+        {
+          "name": "paidorders",
+          "type": "BIGINT",
+          "unit": "单"
+        }
+      ]
+    },
+    {
+      "caseKey": "T02",
+      "status": "REFERENCE_MATCHED",
+      "expected": [
+        [
+          "966.00"
+        ]
+      ],
+      "actual": [
+        [
+          "966.00"
+        ]
+      ],
+      "actualColumns": [
+        {
+          "name": "paidamount",
+          "type": "NUMERIC",
+          "unit": "CNY"
+        }
+      ]
+    },
+    {
+      "caseKey": "B15",
+      "status": "REFERENCE_MATCHED",
+      "expected": [
+        [
+          "0.00"
+        ]
+      ],
+      "actual": [
+        [
+          0
+        ]
+      ],
+      "actualColumns": [
+        {
+          "name": "paidamount",
+          "type": "NUMERIC",
+          "unit": "CNY"
+        }
+      ]
+    },
+    {
+      "caseKey": "PG-SQL-ONLY",
+      "status": "REFERENCE_MATCHED",
+      "expected": [
+        [
+          "537.00"
+        ]
+      ],
+      "actual": [
+        [
+          "537.00"
+        ]
+      ],
+      "actualColumns": [
+        {
+          "name": "paidamount",
+          "type": "NUMERIC",
+          "unit": "CNY"
+        }
+      ]
+    }
+  ]
+}

@@ -112,12 +112,16 @@ def build_import(cases, references):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cases", type=Path, default=Path("evaluation/cases.json"))
-    parser.add_argument("--references", type=Path, default=Path("evaluation/reference-results.json"))
+    parser.add_argument("--cases", type=Path, default=Path("evaluation/postgresql-v1/cases.json"))
+    parser.add_argument("--references", type=Path, default=Path("evaluation/postgresql-v1/reference-results.json"))
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     output = build_import(json.loads(args.cases.read_text("utf-8")),
                           json.loads(args.references.read_text("utf-8")))
+    if any(sample.get("definition", {}).get("sourceCase", {}).get("dialect") == "POSTGRESQL"
+           for dataset in output["datasets"] for sample in dataset["cases"]) or "postgresql-v1" in args.cases.parts:
+        from postgres_assets import apply_pg_review
+        apply_pg_review(output)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(output, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 

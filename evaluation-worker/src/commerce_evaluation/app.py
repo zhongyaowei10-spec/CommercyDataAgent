@@ -2,10 +2,13 @@
 
 import asyncio
 import hmac
+import logging
 from importlib.metadata import version
 
 from fastapi import FastAPI, Header, Request
 from fastapi.responses import JSONResponse, Response
+
+from commerce_evaluation.observability import correlation_scope, install_logging, worker_spans
 
 from commerce_evaluation.config import (
     JudgeSettings,
@@ -58,6 +61,7 @@ def create_app(
     scorer: object | None = None,
 ) -> FastAPI:
     configured = settings if settings is not None else load_settings()
+    install_logging()
     application = FastAPI(title="Commerce Evaluation Worker", version="0.1.0")
     application.state.settings = configured
     application.state.scorer = scorer if scorer is not None else RagasFaithfulnessScorer(configured)
@@ -76,30 +80,63 @@ def create_app(
     @application.post("/v1/score")
     async def score(request: Request, authorization: str | None = Header(default=None)):
         if not configured.worker_token:
+            logging.warning("score.worker_unconfigured", extra={"commerce_outcome": "REJECTED"})
             return JSONResponse(status_code=503, content={"error": "worker credential is not configured"})
         expected = "Bearer " + configured.worker_token
         if authorization is None or not hmac.compare_digest(authorization, expected):
+            logging.warning("score.unauthorized", extra={"commerce_outcome": "REJECTED"})
             return JSONResponse(status_code=401, content={"error": "unauthorized"})
         length_header = request.headers.get("content-length")
         if length_header is not None:
             try:
                 if int(length_header) > MAX_BODY_BYTES:
+                    logging.warning("score.payload_too_large", extra={"commerce_outcome": "REJECTED"})
                     return JSONResponse(status_code=413, content={"error": "payload too large"})
             except ValueError:
+                logging.warning("score.invalid_request", extra={"commerce_outcome": "REJECTED"})
                 return JSONResponse(status_code=400, content={"error": "invalid request"})
         body = await request.body()
         if len(body) > MAX_BODY_BYTES:
+            logging.warning("score.payload_too_large", extra={"commerce_outcome": "REJECTED"})
             return JSONResponse(status_code=413, content={"error": "payload too large"})
         try:
             payload = body.decode("utf-8")
             score_request = decode_request(payload)
         except Exception:
             # 严格协议解析失败不泄露输入片段、身份或凭据。
+            logging.warning("score.invalid_request", extra={"commerce_outcome": "REJECTED"})
             return JSONResponse(status_code=400, content={"error": "invalid request"})
-        outcome = await _run_scorer(application, score_request, configured)
-        response = _response_payload(score_request, configured, outcome)
-        validated = ScoreResponse.model_validate(response)
-        return Response(content=validated.model_dump_json(), media_type="application/json")
+        business = {
+            "evaluationRunId": score_request.runId,
+            "sampleId": score_request.sampleId,
+            "attemptId": score_request.attemptId,
+        }
+        async with correlation_scope(request.headers, business_ids=business):
+            span = worker_spans.start("ragas.score", "SERVER", {
+                "commerce.evaluation_run.id": score_request.runId,
+                "commerce.sample.id": score_request.sampleId,
+                "commerce.attempt.id": score_request.attemptId,
+                "commerce.metric.id": score_request.metricId,
+                "commerce.metric.version": score_request.metricVersion,
+                "commerce.judge_config.hash": judge_config_hash(configured),
+                "commerce.outcome": "UNKNOWN",
+            })
+            try:
+                outcome = await _run_scorer(application, score_request, configured)
+                span.set_outcome(outcome.status)
+                if outcome.status == "ERROR":
+                    span.mark_error(outcome.reason)
+                span.set_attribute("commerce.score.status", outcome.status)
+                span.set_attribute("commerce.reason.code", outcome.reason)
+                logging.info(
+                    "score.completed",
+                    extra={"commerce_outcome": outcome.status, "commerce_error_code": outcome.reason},
+                )
+                response = _response_payload(score_request, configured, outcome)
+                validated = ScoreResponse.model_validate(response)
+                return Response(content=validated.model_dump_json(), media_type="application/json")
+            finally:
+                span.close()
 
     return application
 

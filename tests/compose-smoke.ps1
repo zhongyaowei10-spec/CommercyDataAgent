@@ -4,6 +4,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/pg-smoke-support.ps1"
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
     $mappedPort = docker compose -p $ProjectName port app 8080
@@ -18,8 +19,8 @@ try {
 
     if ($Stage -in @('foundation', 'all')) {
         $health = Invoke-RestMethod "$base/api/health" -TimeoutSec 10
-        Assert-Value $health.mysql 'UP' 'MySQL reachability from app'
-        Assert-Value $health.milvus 'UP' 'Milvus reachability from app'
+        Assert-Value $health.postgresql 'UP' 'PostgreSQL reachability from app'
+        Assert-Value $health.pgvector 'READY' 'pgvector space preparation'
 
         foreach ($entry in @('/', '/admin/')) {
             $page = Invoke-WebRequest "$base$entry" -TimeoutSec 10
@@ -34,7 +35,7 @@ try {
     }
 
     if ($Stage -in @('demo', 'all')) {
-        $seedCheck = docker compose -p $ProjectName exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -N -u "$MYSQL_USER" "$MYSQL_DATABASE" -e "SELECT COUNT(*) FROM accounts; SELECT COUNT(*) FROM categories; SELECT sku_code, stock_quantity FROM skus ORDER BY sku_code;"'
+        $seedCheck = Invoke-PgSmokeSql $ProjectName 'SELECT COUNT(*) FROM accounts; SELECT COUNT(*) FROM categories; SELECT sku_code, stock_quantity FROM skus ORDER BY sku_code;'
         if ($LASTEXITCODE -ne 0) { throw 'Could not read demo fixtures' }
         Assert-Value ($seedCheck -join '|') "5|2|DIGITAL-01`t20|HOME-01`t20" 'Deterministic demo fixtures'
         'Demo smoke passed'

@@ -1,0 +1,14 @@
+# 仅用于明确的commerce-*-test项目；不作为正常部署的默认配置。
+services:
+  app:
+    environment:
+      SPRING_PROFILES_ACTIVE: demo,knowledge-index-test,agent-model-test
+      COMMERCE_SQL_ENABLED: 'true'
+      COMMERCE_CHAT_MODEL: test-agent-v1
+      COMMERCE_CHAT_ENDPOINT: ''
+      COMMERCE_CHAT_API_KEY: ''
+      COMMERCE_EMBEDDING_MODEL: test-hash-v1
+      COMMERCE_EMBEDDING_DIMENSIONS: '64'
+      COMMERCE_EMBEDDING_ENDPOINT: ''
+      COMMERCE_EMBEDDING_API_KEY: ''
+      COMMERCE_EVAL_WORKER_ENABLED: 'false'

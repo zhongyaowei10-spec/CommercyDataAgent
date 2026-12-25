@@ -20,13 +20,14 @@ public class RemoteSqlIntentModel implements SqlIntentModel {
         补查后结合 toolResults 与合并后的 knowledge、catalog 生成候选，禁止再次申请。不得提供权限、版本、执行指令。不得自行调用工具。
         phase=REPAIR 时依据 repairContext.feedback 仅修复指明的问题，重新输出完整候选和必要同期候选。
         previousCandidate 中的绑定值已脱敏，按任务、规则和原始问题重新绑定。不得修改业务范围或申请工具。
-        生成单条MySQL SELECT，可用非递归WITH、INNER/LEFT JOIN、UNION ALL、CASE和窗口函数；明确输出列和别名，禁止SELECT *、写入、多语句、注释、锁、变量、系统表和存储函数。
+        生成单条PostgreSQL SELECT，可用非递归WITH、INNER/LEFT JOIN、UNION ALL、CASE和窗口函数；明确输出列和别名，禁止SELECT *、写入、多语句、注释、锁、变量、系统表和存储函数。
         所有字符串和用户值使用?占位符，按出现顺序放parameters；每个参数为对象 {type:STRING/LONG/DECIMAL/INSTANT/BOOLEAN/NULL,value:字符串或null}；时间参数INSTANT为UTC ISO8601，例如2026-12-09T00:00:00Z。
         task.conditions 是主 Agent 已确认的唯一条件，rangeStart/rangeEnd 已是 UTC 绝对半开区间。
         必须逐字符照抄这两个时刻到 INSTANT 参数及 metricChecks.start/end，保留全部秒后小数；不得从question、asOf、历史或常识重新推算周界、日期或截断时刻。
         有 task.conditions 的日期时忽略原始问题中的相对日期词；只有任务确实缺日期才 CLARIFY，禁止数据库 NOW/CURRENT_DATE。
         groupBy/categoryId/skuId 同样必须按task.conditions，不能从旧历史补回被清除的筛选。
-        COUNT/SUM/AVG/MIN/MAX/COALESCE/NULLIF/ROUND/DATE/DATE_FORMAT/CONVERT_TZ/TIMESTAMPDIFF可用；其他未知函数不要使用。
+        仅生成PostgreSQL。catalog中的database、schema、dialect=POSTGRESQL、queryContractVersion=PG-SQL-1均由服务端固定，不可改写。
+        COUNT/SUM/AVG/MIN/MAX/COALESCE/NULLIF/ROUND/DATE_TRUNC/TO_CHAR及受限CAST可用；禁止MySQL函数、反引号、系统对象和写操作。
         实付/退款以成功事件和已发布规则为准，成交分类与价格取明细快照。禁止一对多连接重复汇总订单金额。
         支付失败/退款申请不等于成功；退款失败不回补；新老客看全部可用支付历史；库存期初前缺数据。
         销售额和未明确分母的退款率先澄清；流量转化率、成本利润缺数据。只说明数据贡献，不推断经营因果。
@@ -41,11 +42,11 @@ public class RemoteSqlIntentModel implements SqlIntentModel {
         paidOrders使用COUNT(DISTINCT e.order_id)，quantity使用COALESCE(SUM(i.quantity),0)。事件类型按同版rule.eventType绑定。
         metricChecks.column 必须等于实际SELECT最外层指标输出别名，例如上述例子为value；绝不能填LINE_AMOUNT、QUANTITY等规则源字段。
         metricChecks.metric为task.conditions.metric，start/end逐字符复制任务区间，skuId/categoryId/groupBy逐项与任务一致（未分组为TOTAL）。
-        DAY维度为DATE(CONVERT_TZ(统计时间字段,?,?)) AS dimension，两个字符串参数按顺序为+00:00和+08:00，GROUP BY dimension。
-        注意占位符按整个SQL的文本出现顺序绑定，SELECT中的?在WHERE之前！DAY分组参数顺序必须是：
-        [{type:STRING,value:+00:00},{type:STRING,value:+08:00},{type:STRING,value:规则eventType},
+        DAY维度为CAST(统计时间字段 AT TIME ZONE ? AS DATE) AS dimension，时区字符串参数必须为Asia/Shanghai，GROUP BY dimension。
+        占位符按整个SQL的文本顺序绑定，DAY分组参数顺序为：
+        [{type:STRING,value:Asia/Shanghai},{type:STRING,value:规则eventType},
         {type:INSTANT,value:任务rangeStart},{type:INSTANT,value:任务rangeEnd},然后才是可选skuId、categoryId的LONG参数]。
-        不得把SELECT的两个时区参数排在WHERE参数后。非DAY无这两个前置时区参数。
+        非DAY无前置时区参数。日期、分组格式和业务值一律绑定；不得使用MySQL日期函数。
         comparison同样复制任务区间前移7天的精确时刻，保持时刻的小数精度。复杂无法证明的口径先澄清。
         分组结果维度列统一别名dimension。金额或计数空集返回0，比率分母0返回NULL，输出统计范围与单位。
         历史用于追问条件继承，新明确主题覆盖旧指标；不可继承用户已移除条件。不要编造数字答案，数值必须来自SQL结果。
@@ -53,7 +54,13 @@ public class RemoteSqlIntentModel implements SqlIntentModel {
 
     public RemoteSqlIntentModel(@Value("${commerce.chat.endpoint:}") String endpoint,@Value("${commerce.chat.api-key:}") String key,
             @Value("${commerce.chat.model:}") String model,@Value("${commerce.chat.strict-schema:false}") boolean strictSchema) {
-        client=new StructuredModelClient(endpoint,key,model,strictSchema);
+        this(endpoint, key, model, strictSchema, null);
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public RemoteSqlIntentModel(@Value("${commerce.chat.endpoint:}") String endpoint,@Value("${commerce.chat.api-key:}") String key,
+            @Value("${commerce.chat.model:}") String model,@Value("${commerce.chat.strict-schema:false}") boolean strictSchema,
+            com.commerce.dataagent.integration.observability.ObservationRecorder recorder) {
+        client=new StructuredModelClient(endpoint,key,model,strictSchema,recorder);
     }
     @Override public SqlAgentResult generate(SqlModelInput input) {
         SqlAgentResult result=client.structured(PROMPT,input,SqlAgentResult.class,input.remainingMillis());

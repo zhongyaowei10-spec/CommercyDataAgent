@@ -3,19 +3,32 @@ import { nextTick, ref, watch } from 'vue';
 import { yuan } from '../trade-client';
 
 export type CartLine = {
+  id: number;
   skuId: number;
   name: string;
   unitPrice: number;
+  currentUnitPrice: number;
   quantity: number;
   available: number;
+  selected: boolean;
+  revision: number;
+  issue: string | null;
 };
 
 const props = defineProps<{ open: boolean; lines: CartLine[]; total: number }>();
 const emit = defineEmits<{
   close: [];
-  update: [value: { skuId: number; quantity: number }];
+  update: [value: { id: number; skuId: number; quantity: number; revision: number }];
+  toggle: [value: { id: number; selected: boolean; revision: number }];
+  remove: [value: { id: number; revision: number }];
   checkout: [];
 }>();
+
+const issueText: Record<string, string> = {
+  UNAVAILABLE: '已下架，请移除',
+  OUT_OF_STOCK: '当前售罄',
+  PRICE_CHANGED: '价格已变化，需重新确认',
+};
 
 const closeButton = ref<HTMLButtonElement | null>(null);
 let restoreFocus: HTMLElement | null = null;
@@ -41,8 +54,11 @@ watch(() => props.open, async (open) => {
 });
 
 function change(line: CartLine, delta: number) {
-  const quantity = Math.max(1, Math.min(line.available, line.quantity + delta));
-  if (quantity !== line.quantity) emit('update', { skuId: line.skuId, quantity });
+  const ceiling = Math.max(1, line.available);
+  const quantity = Math.max(1, Math.min(ceiling, line.quantity + delta));
+  if (quantity !== line.quantity) {
+    emit('update', { id: line.id, skuId: line.skuId, quantity, revision: line.revision });
+  }
 }
 </script>
 
@@ -62,11 +78,15 @@ function change(line: CartLine, delta: number) {
           </div>
 
           <ul v-else class="lines">
-            <li v-for="line in lines" :key="line.skuId">
+            <li v-for="line in lines" :key="line.id">
               <div class="line-main">
-                <b>{{ line.name }}</b>
+                <label class="pick"><input type="checkbox" :checked="line.selected"
+                  :aria-label="`选择 ${line.name}`" @change="emit('toggle', { id: line.id, selected: !line.selected, revision: line.revision })">
+                  <b>{{ line.name }}</b></label>
                 <span class="muted">{{ yuan(line.unitPrice) }}</span>
               </div>
+              <p v-if="line.issue" class="issue" role="status">{{ issueText[line.issue] ?? line.issue }}
+                <span v-if="line.issue === 'PRICE_CHANGED'">（当前 {{ yuan(line.currentUnitPrice) }}）</span></p>
               <div class="line-side">
                 <div class="stepper">
                   <button type="button" :aria-label="`减少 ${line.name} 数量`" :disabled="line.quantity <= 1"
@@ -76,6 +96,8 @@ function change(line: CartLine, delta: number) {
                     @click="change(line, 1)">+</button>
                 </div>
                 <b class="num">{{ yuan(line.unitPrice * line.quantity) }}</b>
+                <button type="button" class="remove" :aria-label="`移除 ${line.name}`"
+                  @click="emit('remove', { id: line.id, revision: line.revision })">移除</button>
               </div>
             </li>
           </ul>
@@ -192,6 +214,12 @@ h2 small {
 .line-main b {
   font-weight: 600;
 }
+
+.pick { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.pick input { width: auto; }
+.issue { margin: 0; font-size: 12px; color: var(--err); }
+.remove { padding: 4px 8px; font-size: 12px; color: var(--muted); background: none;
+  border: 1px solid var(--line); border-radius: var(--radius-pill); cursor: pointer; }
 
 .line-side {
   display: flex;

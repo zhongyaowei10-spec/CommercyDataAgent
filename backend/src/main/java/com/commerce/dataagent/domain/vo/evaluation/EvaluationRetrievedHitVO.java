@@ -9,6 +9,8 @@ public class EvaluationRetrievedHitVO {
     private String entryId;
     private String version;
     private Double score;
+    private Double distance;
+    private String spaceId;
     private String reason;
     private String knowledgeType;
     private String title;

@@ -1,9 +1,8 @@
 package com.commerce.dataagent.integration;
 
-import io.milvus.shaded.io.grpc.Context;
 import java.util.concurrent.*;
 
-/** 节点单调截止时间。Milvus 的 gRPC 调用继承上限，和只读连接共用取消计时器。 */
+/** 节点单调截止时间；顺序调用继承线程内预算，和只读连接共用取消计时器。 */
 public final class SqlDeadline implements AutoCloseable {
     private static final ScheduledThreadPoolExecutor TIMER = new ScheduledThreadPoolExecutor(1, task -> {
         Thread thread = new Thread(task, "sql-deadline");
@@ -16,13 +15,11 @@ public final class SqlDeadline implements AutoCloseable {
         TIMER.allowCoreThreadTimeOut(true);
     }
 
-    private static final Context.Key<Boolean> SQL = Context.key("commerce-sql-budget");
-    private final Context.CancellableContext scope;
-    private final Context previous;
-
+    private static final ThreadLocal<Long> DEADLINE = new ThreadLocal<>();
+    private final Long previous;
     private SqlDeadline(long millis) {
-        scope = Context.current().withValue(SQL, true).withDeadlineAfter(millis, TimeUnit.MILLISECONDS, TIMER);
-        previous = scope.attach();
+        previous=DEADLINE.get();
+        DEADLINE.set(System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(millis));
     }
 
     public static SqlDeadline open(long millis) {
@@ -30,15 +27,15 @@ public final class SqlDeadline implements AutoCloseable {
     }
 
     public static boolean active() {
-        return Boolean.TRUE.equals(SQL.get());
+        return DEADLINE.get()!=null;
     }
 
     public static long remaining(long limit) {
         long millis = limit;
         if (active()) {
-            millis = Math.min(limit, Context.current().getDeadline().timeRemaining(TimeUnit.MILLISECONDS));
+            millis = Math.min(limit, TimeUnit.NANOSECONDS.toMillis(DEADLINE.get()-System.nanoTime()));
         }
-        if (millis <= 0 || (active() && Context.current().isCancelled())) {
+        if (millis <= 0) {
             throw new Expired();
         }
         return millis;
@@ -56,7 +53,6 @@ public final class SqlDeadline implements AutoCloseable {
 
     @Override
     public void close() {
-        scope.detach(previous);
-        scope.close();
+        if(previous==null) { DEADLINE.remove(); } else { DEADLINE.set(previous); }
     }
 }

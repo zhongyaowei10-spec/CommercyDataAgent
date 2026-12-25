@@ -29,17 +29,45 @@ import tools.jackson.databind.json.JsonMapper;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-/** 真MySQL/只读连接/Milvus，明确使用测试模型和Embedding；不代表真实模型验收。 */
+/** 真实 PG/只读会话/Graph，向量边界和生成模型显式替身，不代表检索质量或真实模型验收。 */
 @SpringBootTest(classes=CommerceApplication.class,properties={
-    "spring.datasource.url=jdbc:mysql://127.0.0.1:${COMMERCE_BUSINESS_MYSQL_PORT:13319}/commerce?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true",
-    "spring.datasource.username=commerce","spring.datasource.password=commerce-test","commerce.knowledge.poll-delay=600000",
-    "commerce.milvus.host=127.0.0.1","commerce.milvus.port=${COMMERCE_TEST_MILVUS_PORT:19549}",
-    "commerce.sql.enabled=true","commerce.sql.url=jdbc:mysql://127.0.0.1:${COMMERCE_BUSINESS_MYSQL_PORT:13319}/commerce_query",
+    "spring.datasource.url=jdbc:postgresql://127.0.0.1:15439/commerce_agent_test",
+    "spring.datasource.username=commerce_app","spring.datasource.password=app-test","commerce.knowledge.poll-delay=600000",
+    "commerce.sql.enabled=true","commerce.sql.url=jdbc:postgresql://127.0.0.1:15439/commerce_agent_test",
     "commerce.sql.username=commerce_query","commerce.sql.password=query-test"
 })
 @ActiveProfiles({"demo","agent-model-test","knowledge-index-test"})
-@EnabledIfEnvironmentVariable(named="COMMERCE_BUSINESS_IT",matches="true")
+@EnabledIfEnvironmentVariable(named="COMMERCE_PG_AGENT_IT",matches="true")
 class ChatSqlAgentIntegrationTest {
+    @org.springframework.test.context.bean.override.mockito.MockitoBean com.commerce.dataagent.integration.vector.KnowledgeVectorIndex businessVectors;
+    @org.springframework.test.context.bean.override.mockito.MockitoBean com.commerce.dataagent.integration.vector.SqlSchemaVectorIndex schemaVectors;
+    @Autowired KnowledgeMapper knowledge;
+    @Autowired SqlCatalogService catalogs;
+    @BeforeEach void vectorBoundaries() {
+        when(businessVectors.modelId()).thenReturn("test-hash-v1");when(businessVectors.dimensions()).thenReturn(64);when(businessVectors.spaceId()).thenReturn("pg_agent_business_stub");
+        when(schemaVectors.modelId()).thenReturn("test-hash-v1");when(schemaVectors.dimensions()).thenReturn(64);when(schemaVectors.spaceId()).thenReturn("pg_agent_schema_stub");
+        when(businessVectors.search(any(),anyString(),any(),anyInt())).thenAnswer(call->{
+            com.commerce.dataagent.domain.po.KnowledgeBuildPO build=call.getArgument(0);
+            List<com.commerce.dataagent.domain.vo.KnowledgeSearchVO> found=new ArrayList<>();
+            for(KnowledgeEntry entry:knowledge.releaseEntries(build.getVersion())) {
+                String type=call.getArgument(2);
+                if(type==null || type.equals(entry.getKnowledgeType())) {
+                    com.commerce.dataagent.domain.vo.KnowledgeSearchVO hit=new com.commerce.dataagent.domain.vo.KnowledgeSearchVO();hit.setEntryId(entry.getEntryId());hit.setVersion(build.getVersion());found.add(hit);
+                }
+            }
+            return found;
+        });
+        when(schemaVectors.search(any(),anyString(),any(),anyInt())).thenAnswer(call->{
+            com.commerce.dataagent.domain.po.KnowledgeBuildPO build=call.getArgument(0);
+            List<com.commerce.dataagent.domain.vo.KnowledgeSearchVO> found=new ArrayList<>();
+            for(KnowledgeEntry entry:sqlIndexes.entries(catalogs.snapshot(analytics.activeVersion()))) {
+                if(Set.of("q_orders","q_order_items","q_order_events","q_skus").contains(entry.getTargetId())) {
+                    com.commerce.dataagent.domain.vo.KnowledgeSearchVO hit=new com.commerce.dataagent.domain.vo.KnowledgeSearchVO();hit.setEntryId(entry.getEntryId());hit.setVersion(build.getVersion());found.add(hit);
+                }
+            }
+            return found;
+        });
+    }
     @Autowired AgentConversationService conversations;
     @Autowired AgentIndexService knowledgeIndexes;
     @Autowired SqlIndexService sqlIndexes;
@@ -83,6 +111,11 @@ class ChatSqlAgentIntegrationTest {
         assertEquals(List.of(SqlLoopState.Phase.INITIAL, SqlLoopState.Phase.AFTER_TOOL, SqlLoopState.Phase.REPAIR),
                 inputs.stream().map(SqlModelInput::phase).toList());
         assertEquals(2, inputs.get(1).toolResults().size());
+        for (SqlModelInput input:inputs) {
+            assertEquals("commerce_agent_test",input.catalog().database());
+            assertEquals("POSTGRESQL",input.catalog().dialect());
+            assertEquals("PG-SQL-1",input.catalog().queryContractVersion());
+        }
         assertEquals(List.of("extra-paid"), inputs.get(1).toolResults().getFirst().evidenceIds());
         SqlValidationFeedback feedback = inputs.getLast().repairContext().feedback();
         assertEquals("METRIC_TIME_FIELD", feedback.getErrorCode());
@@ -286,5 +319,35 @@ class ChatSqlAgentIntegrationTest {
         List<AgentTurnVO> after = conversations.detail(id).getTurns();
         assertEquals(oldHistory, json.writeValueAsString(after.subList(0, after.size() - 1)));
         verifyNoInteractions(client);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings={"QUERY_PERMISSION_DENIED","QUERY_CATALOG_MISMATCH","QUERY_PARAMETER_ERROR"})
+    void pgExecutionErrorsTerminateWithoutAnotherGenerationOrQuery(String code) {
+        prepare(); long id=start();
+        doThrow(new com.commerce.dataagent.exception.SqlQueryFailure(code)).when(client).execute(any(),anyLong());
+        AgentTurnVO failed=ask(id,"2020-01-02 实付",null,null);
+        assertEquals("RETRYABLE_FAILURE",failed.getStatus());
+        assertFalse(failed.getPath().contains("prepareSqlRepair"));
+        assertFalse(failed.getPath().contains("executeRetrievalTool"));
+        verify(model).generate(any()); verify(client).execute(any(),anyLong());
+        assertEquals(code,json.readTree(turns.turn(id,failed.getId()).getSnapshotJson()).get("failureCode").asString());
+    }
+
+    @Test
+    void timestampParameterTypeIsRepairedBeforeAnyExecution() {
+        prepare(); long id=start();
+        doAnswer(invocation->{
+            SqlModelInput input=invocation.getArgument(0);
+            SqlAgentResult result=(SqlAgentResult)invocation.callRealMethod();
+            if(input.phase()==SqlLoopState.Phase.INITIAL){result.getCandidate().getParameters().get(1).setType(SqlParameterType.STRING);}
+            return result;
+        }).when(model).generate(any());
+        AgentTurnVO turn=ask(id,"2020-01-02 实付",null,null);
+        assertEquals("QUERY",turn.getStatus());
+        verify(model,times(2)).generate(any()); verify(client).execute(any(),anyLong());
+        tools.jackson.databind.JsonNode loop=json.readTree(turns.turn(id,turn.getId()).getSnapshotJson()).get("sqlLoopState");
+        assertEquals("BIND_TYPE",loop.get("lastValidationCode").asString());
+        assertEquals(1,loop.get("repairCount").asInt());
     }
 }

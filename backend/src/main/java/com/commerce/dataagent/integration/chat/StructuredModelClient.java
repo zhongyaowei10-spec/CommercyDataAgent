@@ -1,5 +1,6 @@
 package com.commerce.dataagent.integration.chat;
 import com.commerce.dataagent.integration.SqlDeadline;
+import com.commerce.dataagent.integration.observability.ObservationRecorder;
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.Semaphore;
@@ -19,6 +20,7 @@ final class StructuredModelClient {
     private final String model;
     private final boolean strictSchema;
     private final Semaphore permits = new Semaphore(4);
+    private final ObservationRecorder recorder;
     private final JsonMapper json = JsonMapper.builder().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
         .enable(tools.jackson.databind.cfg.EnumFeature.FAIL_ON_NUMBERS_FOR_ENUMS)
         .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
@@ -29,7 +31,12 @@ final class StructuredModelClient {
         .withCoercionConfig(LogicalType.Integer, c -> c.setCoercion(CoercionInputShape.String, CoercionAction.Fail))
         .build();
     StructuredModelClient(String endpoint, String key, String model, boolean strictSchema) {
+        this(endpoint, key, model, strictSchema, null);
+    }
+    StructuredModelClient(String endpoint, String key, String model, boolean strictSchema,
+            ObservationRecorder recorder) {
         this.endpoint=endpoint; this.key=key; this.model=model; this.strictSchema=strictSchema;
+        this.recorder=recorder;
     }
     <T> T structured(String instructions, Object input, Class<T> type, long remainingMillis) {
         String schema = new BeanOutputConverter<>(type).getJsonSchema();
@@ -76,6 +83,9 @@ final class StructuredModelClient {
         if (endpoint.isBlank() || key.isBlank() || model.isBlank() || remainingMillis < 1000 || !permits.tryAcquire()) {
             throw new IllegalStateException("模型未配置、繁忙或本轮预算已耗尽。");
         }
+        ObservationRecorder.SpanHandle span = recorder == null ? null : recorder.start("model.generation", "GENERATION",
+            Map.of("gen_ai.operation.name", "chat", "gen_ai.system", "openai",
+                    "gen_ai.request.model", model, "commerce.outcome", "SUCCESS"));
         try {
             OpenAiChatOptions.Builder options = OpenAiChatOptions.builder().baseUrl(endpoint).apiKey(key).model(model)
                 .timeout(Duration.ofMillis(Math.min(30000, remainingMillis))).maxRetries(0).maxTokens(4000);
@@ -87,9 +97,20 @@ final class StructuredModelClient {
             }
             String content = ChatClient.create(OpenAiChatModel.builder().options(options.build()).build()).prompt()
                 .system(instructions).user(json.writeValueAsString(input)).call().content();
-            if (content == null || content.isBlank() || content.length() > 64000) { throw new IllegalArgumentException("模型输出格式无效。"); }
+            if (content == null || content.isBlank() || content.length() > 64000) {
+                throw new IllegalArgumentException("模型输出格式无效。");
+            }
             return content;
-        } finally { permits.release(); }
+        } catch (IllegalArgumentException invalid) {
+            if (span != null) { span.markError("INVALID_OUTPUT"); }
+            throw invalid;
+        } catch (RuntimeException unavailable) {
+            if (span != null) { span.markError("MODEL_UNAVAILABLE"); }
+            throw unavailable;
+        } finally {
+            permits.release();
+            if (span != null) { span.close(); }
+        }
     }
 
     private void required(tools.jackson.databind.JsonNode node,String... fields){

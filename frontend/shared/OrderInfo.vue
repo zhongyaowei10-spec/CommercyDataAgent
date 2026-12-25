@@ -25,6 +25,16 @@ function formatTime(value: string) {
     {{ order.address.recipient }} · {{ order.address.phone }} · {{ order.address.street }}
   </p>
   <p v-if="order.shipment">运单 {{ order.shipment.carrier }} · {{ order.shipment.trackingNumber }}</p>
+  <section v-if="order.paymentAttempts && order.paymentAttempts.length" aria-label="支付尝试记录">
+    <h4>支付尝试记录</h4>
+    <ul>
+      <li v-for="attempt in order.paymentAttempts" :key="attempt.attemptNo">
+        第 {{ attempt.attemptNo }} 次 · {{ yuan(attempt.amount) }} · {{ attempt.status }}
+        <span v-if="attempt.failureCode"> · {{ attempt.failureCode }}</span>
+        <span> · {{ formatTime(attempt.requestedAt) }}</span>
+      </li>
+    </ul>
+  </section>
   <section v-if="order.refunds.length" aria-label="退款记录">
     <h4>退款记录</h4>
     <ul>

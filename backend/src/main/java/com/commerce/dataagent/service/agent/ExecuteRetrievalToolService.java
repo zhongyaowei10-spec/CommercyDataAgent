@@ -8,7 +8,9 @@ import com.commerce.dataagent.domain.vo.agent.AgentEvidenceVO;
 import com.commerce.dataagent.domain.entity.KnowledgeEntry;
 import com.commerce.dataagent.domain.rule.agent.AgentRunTiming;
 import com.commerce.dataagent.domain.rule.sql.SqlToolPolicy;
+import com.commerce.dataagent.integration.observability.ObservationRecorder;
 import com.commerce.dataagent.mapper.AgentConversationMapper;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.commerce.dataagent.security.AnalyticsPermissions;
 import com.commerce.dataagent.security.KnowledgePermissions;
 import com.commerce.dataagent.service.sql.SqlCatalogService;
@@ -25,13 +27,22 @@ public class ExecuteRetrievalToolService {
     private final SqlCatalogService catalogs;
     private final AgentConversationMapper conversations;
     private final Clock clock;
+    private final ObservationRecorder recorder;
 
     public ExecuteRetrievalToolService(SqlKnowledgeService knowledge, SqlCatalogService catalogs,
                                        AgentConversationMapper conversations, Clock clock) {
+        this(knowledge, catalogs, conversations, clock, null);
+    }
+
+    @Autowired
+    public ExecuteRetrievalToolService(SqlKnowledgeService knowledge, SqlCatalogService catalogs,
+                                       AgentConversationMapper conversations, Clock clock,
+                                       ObservationRecorder recorder) {
         this.knowledge = knowledge;
         this.catalogs = catalogs;
         this.conversations = conversations;
         this.clock = clock;
+        this.recorder = recorder;
     }
 
     public void apply(AgentRunState run) {
@@ -40,6 +51,7 @@ public class ExecuteRetrievalToolService {
         loop.setNextStep(SqlLoopState.NextStep.ANSWER);
         List<SqlToolRequest> requests = state.getPendingToolCalls();
         state.setPendingToolCalls(List.of());
+        recordReview(requests, "REQUESTED");
         if (!hasBudget(run)) {
             stop(run, "BUDGET_EXHAUSTED");
             return;
@@ -47,7 +59,9 @@ public class ExecuteRetrievalToolService {
         Set<String> keys;
         try {
             keys = SqlToolPolicy.review(requests, run.getSqlCatalog(), loop, state.getRequestedKeys());
+            recordReview(requests, "ALLOW");
         } catch (IllegalArgumentException rejected) {
+            recordReview(requests, "REJECT");
             stop(run, "TOOL_REJECTED");
             return;
         }
@@ -108,9 +122,22 @@ public class ExecuteRetrievalToolService {
         int added = 0;
         String status = "FAILED";
         loop.setToolCallCount(loop.getToolCallCount() + 1);
+        String toolName = whitelistedTool(request.name());
+        ObservationRecorder.SpanHandle span = recorder == null ? null : recorder.start(
+                "tool." + toolName, "INTERNAL",
+                Map.of("commerce.retrieval.source", "TOOL",
+                        "commerce.retrieval.domain", "SCHEMA".equals(toolName) ? "SCHEMA" : "BUSINESS",
+                        "commerce.outcome", "FAILED"));
+        if (span != null) {
+            span.setAttribute("commerce.space.id", "SCHEMA".equals(toolName)
+                    ? run.getSqlTask().getSchemaSpaceId() : run.getSqlTask().getBusinessSpaceId());
+            span.setAttribute("commerce.release.version", run.getReleaseVersion());
+            span.setAttribute("commerce.schema.version", run.getSchemaVersion());
+        }
         try {
             switch (request.name()) {
                 case SqlToolRequest.BUSINESS:
+                    knowledge.verifySpace(run.getSqlTask().getBusinessSpaceId());
                     List<KnowledgeEntry> entries;
                     if (run.getEvaluationContext() == null) {
                         entries = knowledge.searchBusinessKnowledge(run.getReleaseVersion(), request.arguments());
@@ -140,7 +167,47 @@ public class ExecuteRetrievalToolService {
         } finally {
             long elapsed = (System.nanoTime() - start) / 1_000_000L;
             run.getSqlToolState().getToolCallRecords().add(new SqlToolState.Call(request.name(), status, elapsed, added));
+            if (span != null) {
+                span.setAttribute("commerce.result.count", added);
+                span.setOutcome(status);
+                if ("FAILED".equals(status)) {
+                    span.markError("RETRIEVAL_UNAVAILABLE");
+                }
+                span.close();
+            }
         }
+    }
+
+    private static String whitelistedTool(String name) {
+        if (SqlToolRequest.BUSINESS.equals(name)) {
+            return "BUSINESS";
+        }
+        if (SqlToolRequest.SCHEMA.equals(name)) {
+            return "SCHEMA";
+        }
+        return "UNKNOWN";
+    }
+
+    private void recordReview(List<SqlToolRequest> requests, String outcome) {
+        if (recorder == null || requests == null) {
+            return;
+        }
+        int business = 0;
+        int schema = 0;
+        int unknown = 0;
+        for (SqlToolRequest request : requests) {
+            String name = whitelistedTool(request == null ? null : request.name());
+            if ("BUSINESS".equals(name)) {
+                business++;
+            } else if ("SCHEMA".equals(name)) {
+                schema++;
+            } else {
+                unknown++;
+            }
+        }
+        recorder.event("tool.review", Map.of("commerce.outcome", outcome,
+                "commerce.tool.call_count", business + schema,
+                "commerce.result.count", unknown));
     }
 
     private boolean authorized(AgentRunState run) {
@@ -179,6 +246,11 @@ public class ExecuteRetrievalToolService {
     }
 
     private void stop(AgentRunState run, String code) {
+        if (recorder != null) {
+            recorder.event("tool.terminated", Map.of("commerce.reason.code", code,
+                    "commerce.outcome", "REJECTED",
+                    "commerce.repair.count", run.getSqlLoopState().getRepairCount()));
+        }
         run.getSqlLoopState().setTerminationReason(code);
         run.setFailureCode(code);
         run.setRoute(RouteDecision.RETRYABLE_FAILURE);

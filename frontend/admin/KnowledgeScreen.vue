@@ -28,6 +28,8 @@ const fields = ref<{ id: string; label: string }[]>([]);
 const pending = ref(false);
 const error = ref('');
 const notice = ref('');
+const dependencies = ref<Record<string, string>>({});
+const dependencyNames: Record<string, string> = { UP: '可用', DOWN: '不可用', READY: '就绪', NOT_PREPARED: '需初始化对应维度', NOT_CONFIGURED: '未配置', NOT_PUBLISHED: '未发布', NOT_INDEXED: '需构建生效索引', DISABLED: '未启用', CONFIGURED: '已启用，连接由评测任务验证', UNAVAILABLE: '暂不可用' };
 const selectedMetric = ref('paidAmount');
 const startDate = ref('');
 const endDate = ref('');
@@ -90,6 +92,8 @@ function changeKnowledgeType() {
 
 async function refreshLists() {
   [drafts.value, builds.value] = await Promise.all([knowledge.listDrafts(), knowledge.builds()]);
+  try { dependencies.value = await getTrade<Record<string, string>>('/api/health'); }
+  catch { dependencies.value = { postgresql: 'UNAVAILABLE', pgvector: 'UNAVAILABLE' }; }
 }
 async function run(action: () => Promise<void>) {
   if (pending.value) return;
@@ -241,6 +245,7 @@ onBeforeUnmount(stopPolling);
 
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" class="notice" role="status">{{ notice }}</p>
+    <p class="hint" aria-label="知识依赖状态">PostgreSQL：{{ dependencyNames[dependencies.postgresql] ?? '检查中' }} · 向量空间：{{ dependencyNames[dependencies.pgvector] ?? '检查中' }} · 生效知识：{{ dependencyNames[dependencies.knowledge] ?? '检查中' }} · Embedding：{{ dependencyNames[dependencies.embedding] ?? '检查中' }} · 评测 Worker：{{ dependencyNames[dependencies.worker] ?? '检查中' }}</p>
 
     <div class="grid">
       <aside class="panel side" aria-label="草稿与候选">
@@ -269,6 +274,7 @@ onBeforeUnmount(stopPolling);
               <span v-if="item.active" class="pill ok">当前生效</span>
               <span v-else class="pill" :class="stateTones[item.status]">{{ stateNames[item.status] }}</span>
             </div>
+            <p v-if="item.spaceId" class="hint" :title="item.spaceId">{{ item.modelId }} · {{ item.dimensions }} 维 · 空间 {{ item.spaceId.slice(0, 12) }}</p>
             <p class="hint">草稿 {{ item.draftId }} / R{{ item.draftRevision }} · {{ item.requestedBy }} · {{ item.indexedCount }} 条 · 尝试 {{ item.attempts }} 次</p>
             <p v-if="item.activatedAt" class="hint">发布于 {{ publishedAt(item.activatedAt) }}<template v-if="item.activatedBy"> · {{ item.activatedBy }}</template></p>
             <p v-if="item.error" class="error-text">{{ item.error }}</p>
@@ -385,7 +391,7 @@ onBeforeUnmount(stopPolling);
             <div class="actions wide"><button type="submit" class="ghost sm" :disabled="pending || !searchVersion">检索候选知识</button></div>
           </form>
           <ul v-if="searchResults" class="result-list">
-            <li v-for="item in searchResults" :key="item.entryId">{{ item.title }} · {{ item.body }}</li>
+            <li v-for="item in searchResults" :key="item.entryId">{{ item.title }} · {{ item.body }}<span v-if="item.distance != null" class="hint"> · 余弦距离 {{ item.distance.toFixed(4) }} · 得分 {{ item.score?.toFixed(4) }}（1−距离）</span></li>
           </ul>
           <form class="form-grid trial" @submit.prevent="trial">
             <label class="wide">候选试问 <input v-model.trim="trialQuestion" required maxlength="1000"></label>

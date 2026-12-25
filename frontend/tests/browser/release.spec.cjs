@@ -8,12 +8,8 @@ const fixture = 'REL-BROWSER-' + randomUUID().replaceAll('-', '');
 test.use({ channel: process.env.COMMERCE_BROWSER_CHANNEL || undefined });
 test.describe.configure({ mode: 'serial' });
 
-function sql(statement) {
-  if (!project.endsWith('-test')) throw new Error('Use an isolated test project.');
-  return execFileSync('docker', ['compose', '-p', project, 'exec', '-T', 'mysql', 'sh', '-c',
-    'MYSQL_PWD="$MYSQL_PASSWORD" mysql --default-character-set=utf8mb4 -N -u "$MYSQL_USER" "$MYSQL_DATABASE"'],
-    { cwd: path.resolve(__dirname, '../../..'), input: statement, encoding: 'utf8' }).trim();
-}
+const pgSmokeSql = require('../support/pg-smoke.cjs');
+function sql(statement) { return pgSmokeSql(project, statement); }
 
 async function login(page, name = 'operator-a') {
   await page.goto(base + '/admin/');
@@ -60,14 +56,13 @@ async function buildAndPublish(page, timeField) {
   await expect(page.getByRole('status')).toContainText('已生效', { timeout: 60000 });
 }
 
-test.beforeAll(() => sql(`SET time_zone='+00:00';
+test.beforeAll(() => sql(`SET TIME ZONE 'UTC';
   UPDATE analytics_active_release SET release_version='V1' WHERE singleton_id=1;
   INSERT INTO orders(order_number,customer_id,order_status,total_amount,created_at)
     VALUES('${fixture}',1,'PENDING_SHIPMENT',318,'2026-12-08 15:55:00');
-  SET @id=LAST_INSERT_ID();
-  INSERT INTO order_items(order_id,sku_id,sku_code,product_name,category_id,category_name,unit_price,quantity)
-    VALUES(@id,1,'HOME-01','棉麻收纳篮',1,'家居',129,2),(@id,2,'DIGITAL-01','桌面充电线',2,'数码',60,1);
-  INSERT INTO order_events(order_id,event_type,amount,occurred_at) VALUES(@id,'PAYMENT',318,'2026-12-08 16:05:00');`));
+  INSERT INTO order_items(order_id,sku_id,sku_code,product_name,category_id,category_name,unit_price,quantity,product_id,product_code)
+    VALUES((SELECT id FROM orders WHERE order_number='${fixture}'),1,'HOME-01','棉麻收纳篮',1,'家居',129,2,1,'HOME'),((SELECT id FROM orders WHERE order_number='${fixture}'),2,'DIGITAL-01','桌面充电线',2,'数码',60,1,2,'DIGITAL');
+  INSERT INTO order_events(order_id,event_type,amount,occurred_at) VALUES((SELECT id FROM orders WHERE order_number='${fixture}'),'PAYMENT',318,'2026-12-08 16:05:00');`));
 test.afterAll(() => sql(`UPDATE analytics_active_release SET release_version='V1' WHERE singleton_id=1;
   DELETE FROM orders WHERE order_number='${fixture}'`));
 

@@ -23,8 +23,10 @@ public class KnowledgeBuildVO {
     private String modelId;
     /** 候选索引采用的 Embedding 向量维度。 */
     private int dimensions;
-    /** 该模型与维度对应的 Milvus 集合名称。 */
-    private String collectionName;
+    /** 不可变 PG 检索空间身份，关联模型、端点、度量、算法与 namespace。 */
+    private String spaceId;
+    /** 冻结候选条目的稳定内容摘要。 */
+    private String contentDigest;
     /** 索引构建已尝试的次数。 */
     private int attempts;
     /** 本次索引构建完成的知识条目数。 */

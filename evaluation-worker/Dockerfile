@@ -17,6 +17,8 @@ RUN uv sync --locked --no-dev --no-install-project
 COPY src ./src
 COPY protocol ./protocol
 
+RUN mkdir -p /var/lib/commerce/logs && chown -R 10001:10001 /var/lib/commerce/logs
+
 USER 10001
 
 EXPOSE 18229

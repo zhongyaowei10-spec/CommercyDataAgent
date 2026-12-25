@@ -16,7 +16,14 @@ import java.util.List;
  * @param items 订单下单时形成的成交明细快照。
  * @param shipment 订单已登记的发货信息，尚未发货时为空。
  * @param refunds 该订单的退款申请及处理记录。
+ * @param paymentAttempts 后台可见的支付尝试记录，顾客视图为空列表。
  */
 public record OrderDetailVO(String orderNumber, OrderStatus status, BigDecimal totalAmount, Instant createdAt,
-                            AddressVO address, List<OrderItemVO> items, ShipmentVO shipment, List<RefundVO> refunds) {
+                            AddressVO address, List<OrderItemVO> items, ShipmentVO shipment, List<RefundVO> refunds,
+                            List<PaymentAttemptVO> paymentAttempts) {
+
+    public OrderDetailVO(String orderNumber, OrderStatus status, BigDecimal totalAmount, Instant createdAt,
+                         AddressVO address, List<OrderItemVO> items, ShipmentVO shipment, List<RefundVO> refunds) {
+        this(orderNumber, status, totalAmount, createdAt, address, items, shipment, refunds, List.of());
+    }
 }

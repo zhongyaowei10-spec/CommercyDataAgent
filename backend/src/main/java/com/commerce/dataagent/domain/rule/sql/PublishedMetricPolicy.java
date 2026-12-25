@@ -162,22 +162,29 @@ public class PublishedMetricPolicy {
     }
     private void dimension(Expression expression,String group,String time,Map<String,String> aliases,List<Object> parameters) {
         if (group.equals("CATEGORY") || group.equals("SKU")) {
-            if (expression instanceof CastExpression cast) { expression=cast.getLeftExpression(); }
+            if (expression instanceof CastExpression cast) {
+                if (!Set.of("TEXT","BIGINT").contains(cast.getColDataType().toString().toUpperCase(Locale.ROOT))) { reject(); }
+                expression=cast.getLeftExpression();
+            }
             if (!columnExpression(expression,aliases).equals(group.equals("CATEGORY") ? "q_order_items.category_id" : "q_order_items.sku_id")) { reject(); }
             return;
         }
-        if (!(expression instanceof Function)) { reject(); }
-        Function f=(Function)expression;
-        if (!Set.of("DATE","DATE_FORMAT").contains(f.getName().toUpperCase(Locale.ROOT)) || f.getParameters()==null) { reject(); }
-        int count=f.getName().equalsIgnoreCase("DATE") ? 1 : 2;
-        if (f.getParameters().size()!=count || (count==2 && !"%Y-%m-%d".equals(value((Expression)f.getParameters().get(1),parameters)))) { reject(); }
-        Expression inner=(Expression)f.getParameters().getFirst();
-        if (!(inner instanceof Function convert) || !convert.getName().equalsIgnoreCase("CONVERT_TZ")) { reject(); }
-        Function convert=(Function)inner;
-        if (convert.getParameters()==null || convert.getParameters().size()!=3
-                || !columnExpression((Expression)convert.getParameters().get(0),aliases).equals(time)
-                || !"+00:00".equals(value((Expression)convert.getParameters().get(1),parameters))
-                || !"+08:00".equals(value((Expression)convert.getParameters().get(2),parameters))) { reject(); }
+        if (expression instanceof Function format && format.getName().equalsIgnoreCase("TO_CHAR")) {
+            if (format.getParameters()==null || format.getParameters().size()!=2
+                    || !"YYYY-MM-DD".equals(value(format.getParameters().get(1),parameters))) { reject(); }
+            expression=format.getParameters().getFirst();
+        }
+        if (expression instanceof CastExpression cast && cast.getColDataType().toString().equalsIgnoreCase("DATE")) {
+            expression=cast.getLeftExpression();
+        } else if (expression instanceof Function trunc && trunc.getName().equalsIgnoreCase("DATE_TRUNC")) {
+            if (trunc.getParameters()==null || trunc.getParameters().size()!=2
+                    || !"day".equals(value(trunc.getParameters().getFirst(),parameters))) { reject(); }
+            expression=trunc.getParameters().get(1);
+        } else { reject(); }
+        if (!(expression instanceof TimezoneExpression)) { reject(); }
+        TimezoneExpression zone=(TimezoneExpression)expression;
+        if (zone.getTimezoneExpressions().size()!=1 || !"Asia/Shanghai".equals(value(zone.getTimezoneExpressions().getFirst(),parameters))
+                || !columnExpression(zone.getLeftExpression(),aliases).equals(time)) { reject(); }
     }
     private String columnExpression(Expression e,Map<String,String> aliases) { if (!(e instanceof Column)) { reject(); } return column((Column)e,aliases); }
     private String column(Column c,Map<String,String> aliases) {
@@ -189,6 +196,6 @@ public class PublishedMetricPolicy {
         if (!(e instanceof JdbcParameter p) || p.getIndex()==null || p.getIndex()<1 || p.getIndex()>parameters.size()) { reject(); }
         return parameters.get(((JdbcParameter)e).getIndex()-1);
     }
-    private String norm(String value) { if (value==null) { reject(); }return value.replace("`","").toLowerCase(Locale.ROOT); }
+    private String norm(String value) { return SqlIdentifiers.identifier(value); }
     private void reject() { throw new IllegalArgumentException("该指标SQL结构不符合已发布口径。"); }
 }

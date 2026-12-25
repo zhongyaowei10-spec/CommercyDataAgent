@@ -28,6 +28,7 @@ public class EvaluationRunPersistenceService {
 
     @Transactional
     public void createRun(EvaluationRun run, List<EvaluationRunSample> rows) {
+        run.setTraceId(com.commerce.dataagent.integration.observability.ObservationContext.currentTraceId());
         runs.insert(run);
         for (EvaluationRunSample row : rows) {
             row.setRunId(run.getId());
@@ -100,6 +101,7 @@ public class EvaluationRunPersistenceService {
         attempt.setAttemptNo(attempts.nextAttemptNo(runId, sampleId, kind));
         attempt.setStatus("PENDING");
         attempt.setSnapshotJson("{}");
+        // trace 在执行/评分尝试开始时写入独立 root，不沿用创建任务的 HTTP trace。
         attempts.insert(attempt);
         return attempt;
     }
@@ -146,6 +148,10 @@ public class EvaluationRunPersistenceService {
             if (!"RUNNING".equals(attempts.findById(attemptId).getStatus())) {
                 return false;
             }
+        }
+        String traceId = com.commerce.dataagent.integration.observability.ObservationContext.currentTraceId();
+        if (traceId != null) {
+            attempts.setTraceId(attemptId, traceId);
         }
         if (attempts.finish(attemptId, attemptStatus, snapshotJson, error) != 1) {
             throw new IllegalStateException("评分尝试已结束。");

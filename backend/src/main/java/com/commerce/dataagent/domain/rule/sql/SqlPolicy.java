@@ -17,9 +17,8 @@ import org.springframework.stereotype.Component;
 public class SqlPolicy {
     private static final Set<String> BINARY=Set.of("Addition","Subtraction","Multiplication","Division","IntegerDivision","Modulo",
         "AndExpression","OrExpression","EqualsTo","NotEqualsTo","GreaterThan","GreaterThanEquals","MinorThan","MinorThanEquals","LikeExpression");
-    private static final Set<String> FUNCTIONS=Set.of("SUM","COUNT","AVG","MIN","MAX","COALESCE","NULLIF","IFNULL","IF","ABS","ROUND",
-        "FLOOR","CEIL","LOWER","UPPER","LENGTH","CHAR_LENGTH","CONCAT","DATE","DATE_FORMAT","DATEDIFF","TIMESTAMPDIFF","TIMESTAMPADD",
-        "CONVERT_TZ","YEAR","MONTH","DAY","HOUR","WEEKDAY");
+    private static final Set<String> FUNCTIONS=Set.of("SUM","COUNT","AVG","MIN","MAX","COALESCE","NULLIF","ABS","ROUND",
+        "FLOOR","CEIL","LOWER","UPPER","LENGTH","CHAR_LENGTH","CONCAT","DATE_TRUNC","TO_CHAR");
     private static final Set<String> WINDOWS=Set.of("ROW_NUMBER","RANK","DENSE_RANK","LAG","LEAD","FIRST_VALUE","LAST_VALUE","SUM","COUNT","AVG","MIN","MAX");
 
     public ValidatedSql validate(String sql,SqlCatalogSnapshot catalog,List<Object> parameters) {
@@ -42,6 +41,8 @@ public class SqlPolicy {
             Statement statement=statements.get(0);
             if (!(statement instanceof Select select)) { throw fail("仅支持单条只读SELECT。"); }
             Check check=new Check(catalog,parameters);
+            if (!"POSTGRESQL".equals(catalog.dialect()) || !"PG-SQL-1".equals(catalog.queryContractVersion())
+                    || catalog.database() == null || catalog.database().isBlank()) { throw fail("目录方言或数据库身份无效。"); }
             Source output=check.select(select,null,new LinkedHashMap<>(),0);
             if (check.parameters != parameters.size()) {
                 check.defect = SqlDefect.BIND_COUNT;
@@ -50,17 +51,15 @@ public class SqlPolicy {
             if (check.defect != null) {
                 return new Inspection(names, null, check.defect);
             }
-            return new Inspection(names, new ValidatedSql(select.toString(), parameters, catalog.schema(), names), null);
+            return new Inspection(names, new ValidatedSql(select.toString(), parameters, catalog.schema(), names,
+                    catalog.database(),catalog.dialect(),catalog.queryContractVersion()), null);
         } catch (IllegalArgumentException invalid) { throw invalid; }
         catch (Exception invalid) { throw fail("SQL语法无效或不受支持。"); }
     }
 
     private static IllegalArgumentException fail(String reason) { return new IllegalArgumentException(reason); }
     private static String identifier(String name) {
-        if (name==null) { throw fail("缺少标识符。"); }
-        String result=name.replace("`","").toLowerCase(Locale.ROOT);
-        if (!result.matches("[a-z_][a-z0-9_]{0,63}")) { throw fail("SQL标识符无效。"); }
-        return result;
+        return SqlIdentifiers.identifier(name);
     }
 
     private record Origin(String table,String column) { }
@@ -169,7 +168,8 @@ public class SqlPolicy {
                 String schema=table.getSchemaName();
                 if (schema!=null && !identifier(schema).equals(catalog.schema())) { throw fail("不能访问授权库之外的表。"); }
                 name=identifier(table.getName());
-                source=ctes.get(name);
+                // PG 中带 schema 的名称始终指向物理对象，不能借同名 CTE 绕过目录校验。
+                source=schema==null ? ctes.get(name) : null;
                 if (source==null) {
                     Set<String> columns=catalog.tables().get(name);
                     if (columns==null) { throw fail("查询引用未授权表。"); }
@@ -237,6 +237,11 @@ public class SqlPolicy {
                 }
                 defect = SqlDefect.BIND_TYPE;
             }
+            if (type!=null && type.toLowerCase(Locale.ROOT).contains("timestamp") && value instanceof String text) {
+                // 仅对能无损表达同一时刻的值反馈类型修复，不依赖 PG 对 varchar 的隐式转换。
+                java.time.Instant.parse(text);
+                defect=SqlDefect.BIND_TYPE;
+            }
         }
 
         void expression(Expression e,Scope scope,Map<String,Source> ctes,int depth,boolean outputAllowed) {
@@ -258,7 +263,7 @@ public class SqlPolicy {
             if (e instanceof BinaryExpression binary && BINARY.contains(e.getClass().getSimpleName())) {
                 expression(binary.getLeftExpression(),scope,ctes,depth+1,outputAllowed);
                 expression(binary.getRightExpression(),scope,ctes,depth+1,outputAllowed);
-                if (binary instanceof EqualsTo && binary.getLeftExpression() instanceof Column column
+                if (binary.getLeftExpression() instanceof Column column
                         && binary.getRightExpression() instanceof JdbcParameter parameter) {
                     checkBinding(resolve(column, scope, outputAllowed), parameter);
                 }
@@ -316,8 +321,24 @@ public class SqlPolicy {
                 expression(c.getElseExpression(),scope,ctes,depth+1,false); return;
             }
             if (e instanceof CastExpression cast) {
-                if (!cast.getColDataType().toString().toUpperCase(Locale.ROOT).matches("(DECIMAL|SIGNED|UNSIGNED|CHAR|DATE|DATETIME)(\\s*\\([0-9, ]+\\))?")) { throw fail("转换类型不受支持。"); }
+                if (cast.keyword!=null && !cast.keyword.equalsIgnoreCase("CAST")) { throw fail("不支持该转换语法。"); }
+                String type=cast.getColDataType().toString().toUpperCase(Locale.ROOT);
+                if (!type.matches("(DECIMAL|NUMERIC)(\\s*\\([0-9]{1,2}(\\s*,\\s*[0-9]{1,2})?\\))?")
+                        && !Set.of("BIGINT","INTEGER","SMALLINT","TEXT","DATE","BOOLEAN","TIMESTAMPTZ","TIMESTAMP WITH TIME ZONE").contains(type)) { throw fail("转换类型不受支持。"); }
+                // JSqlParser 5.3 可能将精度合入类型名称；只在上述白名单验证后读取类型参数。
+                int precisionStart=type.indexOf('(');
+                if (precisionStart>=0) {
+                    String[] arguments=type.substring(precisionStart+1,type.length()-1).split(",");
+                    int precision=Integer.parseInt(arguments[0].trim());
+                    int scale=arguments.length>1 ? Integer.parseInt(arguments[1].trim()) : 0;
+                    if (precision<1 || precision>38 || scale<0 || scale>precision) { throw fail("数值转换精度超限。"); }
+                }
                 expression(cast.getLeftExpression(),scope,ctes,depth+1,false); return;
+            }
+            if (e instanceof TimezoneExpression zone) {
+                expression(zone.getLeftExpression(),scope,ctes,depth+1,false);
+                if (zone.getTimezoneExpressions().size()!=1 || !(zone.getTimezoneExpressions().getFirst() instanceof JdbcParameter)) { throw fail("时区必须使用单个绑定参数。"); }
+                expression(zone.getTimezoneExpressions().getFirst(),scope,ctes,depth+1,false); return;
             }
             throw fail("不支持表达式："+e.getClass().getSimpleName());
         }

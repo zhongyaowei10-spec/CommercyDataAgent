@@ -1,0 +1,21 @@
+{
+  "source": "MySQL V001-V016 final schema, empty-database-only",
+  "sha256": {
+    "V001__commerce_foundation.sql": "3fa994f5cccc3730c27db06ec9af4eab735ab08a17e36d69b9d7e540e6037095",
+    "V002__checkout.sql": "f5078ea16ea4cc975130c3b044588c5e1cb6b3692bfe0e98cac4f7167d99f22f",
+    "V003__order_payments.sql": "33806a2dbe95763ccabf48b3386db79645f535c90a5dc5542fb5a6cb72e2839e",
+    "V004__order_fulfillment.sql": "e2c937eefbce2df325333c89cd5748897fe72bd7284ba73d9ca8c8915259886a",
+    "V005__analytics_rules.sql": "0c714f4410d2c7f78ae48bbd1da48da33cd0afa8c6c8d6d30d71b6e6a798ed4c",
+    "V006__knowledge_drafts.sql": "4955804c6f69167e5f532d183658c036740c917e2df2a3f2bcb2af197456e19e",
+    "V007__analytics_release_visibility.sql": "b0f77d635089310159b3b532a689117f74da9a32b16ea1fc7db5de419c5dde76",
+    "V008__agent_conversations.sql": "4095401e6d5f9688d968d25dfb63e867042d78550dd12d70c1f5c57854d6a976",
+    "V009__release_activation.sql": "4f2c321947744c20cee0accd57bfc753378422ba73c5365e90f4a4fe9b22ad64",
+    "V010__commerce_business.sql": "f76505d98516372e4baf460fb3ce9a82fdae61741f6d5109c23704193fd23872",
+    "V011__sql_catalog.sql": "45da319da1d5cb656fb9ee658f7567d9c2287b8649258644e60ce7514b09e399",
+    "V012__sql_audit.sql": "c0ecfcb806eccb595e64a51c7906b851f75d5779d54c40ceca668ff8cb885d5f",
+    "V013__business_integrity.sql": "d7d2e4615f1f4bcec251965a5d7ed6b6bc45ac3c5e7cc57fc931e4b5114eae77",
+    "V014__chat_turn_release_optional.sql": "84c447564fc504cbdc32341a6da5e5e4c392930a39160b23e3e7b0ec6cac9cc5",
+    "V015__agent_evaluation.sql": "7ed5ab504f9ced2f3e4e59059b5f754a3fd5ab7c2ecec373d8a749545f1f1cdb",
+    "V016__evaluation_baseline_runtime.sql": "103cb5d2ff073e66fb905f8fbc8c7e55c911d40b50278bf57a50c02e43d8da95"
+  }
+}

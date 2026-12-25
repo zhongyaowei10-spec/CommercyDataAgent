@@ -1,7 +1,9 @@
 package com.commerce.dataagent.mapper;
 
+import com.commerce.dataagent.domain.vo.PaymentAttemptVO;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import org.apache.ibatis.annotations.*;
 
@@ -33,4 +35,15 @@ public interface FundsAttemptMapper {
     void event(@Param("id") long id,@Param("type") String type,@Param("amount") BigDecimal amount,@Param("time") Instant time);
     @Select("SELECT amount FROM order_events WHERE order_id=#{id} AND event_type='PAYMENT'")
     BigDecimal paidAmount(long id);
+
+    @ConstructorArgs({
+            @Arg(column = "attempt_no", javaType = int.class),
+            @Arg(column = "amount", javaType = BigDecimal.class),
+            @Arg(column = "status", javaType = String.class),
+            @Arg(column = "failure_code", javaType = String.class),
+            @Arg(column = "requested_at", javaType = Instant.class)
+    })
+    @Select("SELECT attempt_no, amount, status, failure_code, requested_at FROM payment_attempts "
+            + "WHERE order_id = #{id} ORDER BY attempt_no")
+    List<PaymentAttemptVO> listPaymentAttempts(long id);
 }

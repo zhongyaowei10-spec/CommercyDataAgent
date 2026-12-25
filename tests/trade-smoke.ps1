@@ -4,6 +4,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/pg-smoke-support.ps1"
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
     $mappedPort = docker compose -p $ProjectName port app 8080
@@ -49,8 +50,8 @@ try {
         if ($ProjectName -notmatch '-test$') {
             throw 'Stock and event fixtures require an isolated Compose project ending in -test.'
         }
-        $result = $sql | docker compose -p $ProjectName exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql --default-character-set=utf8mb4 -N -u "$MYSQL_USER" "$MYSQL_DATABASE"'
-        if ($LASTEXITCODE -ne 0) { throw 'MySQL fixture or assertion query failed.' }
+        $result = Invoke-PgSmokeSql $ProjectName $sql
+        if ($LASTEXITCODE -ne 0) { throw 'PG fixture or assertion query failed.' }
         $result
     }
 
@@ -79,12 +80,14 @@ try {
 
     function New-TestSku([int] $quantity, [int] $price = 129) {
         $code = "TEST-$([guid]::NewGuid().ToString('N'))"
-        [long](Invoke-TestSql "INSERT INTO skus (sku_code, category_id, name, unit_price, stock_quantity) VALUES ('$code', 1, '$code', $price, $quantity); SELECT LAST_INSERT_ID();")
+        [long](Invoke-TestSql "INSERT INTO skus (sku_code, category_id, name, unit_price, stock_quantity, product_id) VALUES ('$code', 1, '$code', $price, $quantity, 1) RETURNING id;")
     }
 
     function Remove-TestSkus($ids) {
         $idList = $ids -join ','
-        $null = Invoke-TestSql "DELETE o FROM orders o JOIN order_items i ON i.order_id = o.id WHERE i.sku_id IN ($idList); DELETE FROM skus WHERE id IN ($idList);"
+        # 新交易流水有不可级联外键，夹具按明确SKU/订单范围逆序清理。
+        $orderScope="SELECT order_id FROM order_items WHERE sku_id IN ($idList)"
+        $null = Invoke-TestSql "BEGIN; DELETE FROM refund_attempts WHERE order_id IN ($orderScope); DELETE FROM payment_attempts WHERE order_id IN ($orderScope); DELETE FROM order_status_history WHERE order_id IN ($orderScope); DELETE FROM inventory_movements WHERE order_id IN ($orderScope) OR sku_id IN ($idList); DELETE FROM orders WHERE id IN ($orderScope); DELETE FROM skus WHERE id IN ($idList); COMMIT;"
     }
 
     $customer = Sign-In 'customer-a'
@@ -229,7 +232,7 @@ try {
             $customerPath = "/api/customer/orders/$refundNumber"
             $operatorPath = "/api/admin/fulfillment/orders/$refundNumber"
             $null = Post-Trade $customer "$customerPath/pay" $null
-            $null = Invoke-TestSql "SET time_zone='+00:00'; UPDATE order_events e JOIN orders o ON o.id=e.order_id SET e.occurred_at=UTC_TIMESTAMP(6) - INTERVAL 1 DAY WHERE o.order_number='$refundNumber' AND e.event_type='PAYMENT';"
+            $null = Invoke-TestSql "UPDATE order_events e SET occurred_at=CURRENT_TIMESTAMP - INTERVAL '1 day' FROM orders o WHERE o.id=e.order_id AND o.order_number='$refundNumber' AND e.event_type='PAYMENT';"
             $null = Post-Trade $operator "$operatorPath/refund" $null 409
             $null = Post-Trade $otherCustomer "$customerPath/refund-request" @{ reason = '越权申请' } 404
             $firstRequest = Post-Trade $customer "$customerPath/refund-request" @{ reason = '需要核实' }
@@ -260,7 +263,7 @@ try {
             Assert-Value $audit.refunds[0].refundedAmount 318 'Operator sees successful refund amount'
             if (!$audit.refunds[0].reviewedAt -or !$audit.refunds[0].refundedAt) { throw 'Refund audit needs review and event timestamps.' }
             Assert-Value (Invoke-TestSql "SELECT CONCAT(COUNT(*), ',', SUM(e.amount)) FROM order_events e JOIN orders o ON o.id=e.order_id WHERE o.order_number='$refundNumber' AND e.event_type='REFUND';") '1,318.00' 'Refund event recorded once for ¥318'
-            Assert-Value (Invoke-TestSql "SET time_zone='+00:00'; SELECT DATEDIFF(DATE(r.occurred_at+INTERVAL 8 HOUR),DATE(p.occurred_at+INTERVAL 8 HOUR)) FROM orders o JOIN order_events r ON r.order_id=o.id AND r.event_type='REFUND' JOIN order_events p ON p.order_id=o.id AND p.event_type='PAYMENT' WHERE o.order_number='$refundNumber';") '1' 'Beijing payment and refund dates differ by one day'
+            Assert-Value (Invoke-TestSql "SELECT (r.occurred_at AT TIME ZONE 'Asia/Shanghai')::date-(p.occurred_at AT TIME ZONE 'Asia/Shanghai')::date FROM orders o JOIN order_events r ON r.order_id=o.id AND r.event_type='REFUND' JOIN order_events p ON p.order_id=o.id AND p.event_type='PAYMENT' WHERE o.order_number='$refundNumber';") '1' 'Beijing payment and refund dates differ by one day'
             Assert-Value (Invoke-TestSql "SELECT CONCAT(stock_quantity, ',', reserved_quantity) FROM skus WHERE id=$homeSku;") '8,0' 'Refund returns home stock once'
             Assert-Value (Invoke-TestSql "SELECT CONCAT(stock_quantity, ',', reserved_quantity) FROM skus WHERE id=$digital;") '7,0' 'Refund returns digital stock once'
             $contested = Post-Trade $customer '/api/customer/orders' $sample 201

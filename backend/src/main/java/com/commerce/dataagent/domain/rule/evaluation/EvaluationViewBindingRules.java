@@ -11,12 +11,12 @@ public final class EvaluationViewBindingRules {
             "order_status_history","inventory_movements");
 
     public void validate(String definition,String metadataSchema) {
-        if (definition == null || definition.length()>24000) { throw new IllegalArgumentException("隔离视图定义不可核验。"); }
+        if (definition == null || definition.length()>24000 || definition.contains("`")) { throw new IllegalArgumentException("隔离视图定义不可核验。"); }
         try {
             Set<String> tables = new TablesNamesFinder().getTables(CCJSqlParserUtil.parse(definition,p -> p.withTimeOut(1000)));
             if (tables.isEmpty()) { throw new IllegalArgumentException("视图未引用隔离事实。"); }
             for (String table : tables) {
-                String[] names = table.replace("`","").split("\\.");
+                String[] names = table.replace("\"","").split("\\.");
                 if (names.length!=2 || !metadataSchema.equals(names[0]) || !FACTS.contains(names[1])) {
                     throw new IllegalArgumentException("视图引用了隔离事实之外的数据。");
                 }

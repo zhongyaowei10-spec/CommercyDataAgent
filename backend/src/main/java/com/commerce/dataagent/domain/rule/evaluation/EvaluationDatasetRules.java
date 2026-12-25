@@ -15,10 +15,10 @@ public final class EvaluationDatasetRules {
             "MISSING_DATA", "REJECTED", "FORBIDDEN", "RETRYABLE_FAILURE", "SQL_GENERATED");
     private static final Set<String> FIELDS = Set.of("mode", "knowledgeVersion", "schemaVersion", "tags",
             "relevantKnowledgeGroups", "requiredKnowledgeGroups", "referenceAnswer", "baseline", "reference",
-            "reviewRequired", "sourceCase", "outputPreference");
+            "reviewRequired", "sourceCase", "outputPreference", "dialect", "seedVersion");
     private static final Set<String> UNITS = Set.of("CNY", "元", "人民币元", "单", "笔", "件", "天", "个", "人", "次", "%", "比率", "无量纲");
     private static final Set<String> TYPES = Set.of("NUMBER", "STRING", "DATE", "DATETIME", "TIMESTAMP", "BOOLEAN",
-            "DECIMAL", "NEWDECIMAL", "LONGLONG", "LONG", "VAR_STRING", "DOUBLE", "FLOAT", "TINY", "SHORT", "INT", "BIGINT", "VARCHAR");
+            "DECIMAL", "NEWDECIMAL", "LONGLONG", "LONG", "VAR_STRING", "DOUBLE", "FLOAT", "TINY", "SHORT", "INT", "BIGINT", "VARCHAR", "NUMERIC", "TEXT", "INTEGER", "TIMESTAMPTZ");
 
     public List<EvaluationValidationIssue> validate(List<EvaluationCaseRequest> samples, String ruleVersion, boolean publishing) {
         List<EvaluationValidationIssue> issues = new ArrayList<>();
@@ -100,6 +100,9 @@ public final class EvaluationDatasetRules {
                 if (!definition.has("reference")) {
                     add(issues, root + ".reference", "REQUIRED", "须配置独立参考查询与标准结果。");
                 }
+            }
+            if (definition.has("dialect") && !"POSTGRESQL".equals(definition.path("dialect").asText())) {
+                add(issues,root+".dialect","DIALECT","只接受POSTGRESQL评测资产。");
             }
             if (definition.has("baseline")) {
                 baseline(definition.get("baseline"), root + ".baseline", issues);

@@ -175,7 +175,8 @@ function cell(value: unknown): string {
             <b>{{ hit.entryId }}</b>
             <span>{{ hit.title || '无标题' }}</span>
             <span class="muted">{{ hit.knowledgeType || 'UNKNOWN' }} · 目标 {{ hit.targetId || '—' }} · v{{ hit.version || '—' }} · {{ hit.reason }}</span>
-            <span v-if="hit.score !== null" class="muted">分值 {{ hit.score }}</span>
+            <span v-if="hit.score !== null" class="muted">得分 {{ hit.score }}</span>
+              <span v-if="hit.distance != null" class="muted">余弦距离 {{ hit.distance }}（得分=1−距离）</span>
           </li>
         </ol>
       </div>

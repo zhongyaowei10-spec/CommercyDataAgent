@@ -36,6 +36,10 @@ public class EvaluationExecutionPersistenceService {
         if (parent == null || !"RUNNING".equals(parent.getStatus()) || attempts.claim(attempt,run,sample)!=1) {
             throw new IllegalStateException("评测任务或尝试不可执行。");
         }
+        String traceId = com.commerce.dataagent.integration.observability.ObservationContext.currentTraceId();
+        if (traceId != null) {
+            attempts.setTraceId(attempt, traceId);
+        }
         samples.status(sample,"RUNNING");
     }
 

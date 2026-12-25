@@ -1,23 +1,73 @@
 spring:
-  profile:
-    active: demo
+  profiles:
+    default: demo
   application:
     name: commerce-dataagent
   mvc:
     problemdetails:
       enabled: true
   datasource:
-    url: jdbc:mysql://127.0.0.1:3306/commerce?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
-    username: root
-    password: 1234
+    url: ${COMMERCE_PG_URL:jdbc:postgresql://127.0.0.1:5433/commerce}
+    username: commerce_app
+    password: ${COMMERCE_DB_PASSWORD:commerce-app-local}
     hikari:
       connection-timeout: 3000
+      # PG JDBC 启动参数可能覆盖角色时区，池中每个写连接都显式恢复 UTC。
+      connection-init-sql: SET TIME ZONE 'UTC'
+  flyway:
+    # 结构由独立迁移身份显式初始化，运行身份没有 DDL 权限。
+    enabled: false
+    locations: classpath:db/migration/postgresql
+    default-schema: commerce
+    create-schemas: false
+    clean-disabled: true
 server:
   servlet:
     session:
       cookie:
         http-only: true
         same-site: lax
+
+commerce:
+  evaluation:
+    worker:
+      enabled: ${COMMERCE_EVAL_WORKER_ENABLED:false}
+  sql:
+    enabled: ${COMMERCE_SQL_ENABLED:false}
+    url: ${COMMERCE_QUERY_URL:${spring.datasource.url}}
+    username: commerce_query
+    password: ${COMMERCE_QUERY_PASSWORD:commerce-query-local}
+  media:
+    directory: ${COMMERCE_MEDIA_DIRECTORY:/var/lib/commerce/media}
+    max-bytes: 5242880
+    max-dimension: 8192
+    max-pixels: 20000000
+    max-per-product: 10
+  observability:
+    langfuse:
+      enabled: ${COMMERCE_OBSERVABILITY_LANGFUSE_ENABLED:false}
+      endpoint: ${COMMERCE_OBSERVABILITY_LANGFUSE_ENDPOINT:}
+      public-key: ${COMMERCE_OBSERVABILITY_LANGFUSE_PUBLIC_KEY:}
+      secret-key: ${COMMERCE_OBSERVABILITY_LANGFUSE_SECRET_KEY:}
+      allow-insecure-http: ${COMMERCE_OBSERVABILITY_LANGFUSE_ALLOW_INSECURE_HTTP:false}
+      timeout-seconds: 2
+      queue-capacity: 512
+      batch-size: 128
+      schedule-delay-seconds: 3
+      shutdown-flush-seconds: 3
+      debug-projects-enabled: false
+    propagation:
+      trusted-sources: ${COMMERCE_OBSERVABILITY_TRUSTED_SOURCES:}
+    log:
+      directory: ${COMMERCE_LOG_DIRECTORY:/var/lib/commerce/logs}
+      max-event-bytes: 16384
+      max-stack-frames: 8
+      retention-days: ${COMMERCE_LOG_RETENTION_DAYS:14}
+      max-bytes: ${COMMERCE_LOG_MAX_BYTES:1073741824}
+      active-file-max-bytes: 20971520
+      debug-lease-hours: 24
+      cleanup-interval-ms: 3600000
+      debug-lease-until: ${COMMERCE_LOG_DEBUG_LEASE_UNTIL:}
 
 # 避免全局 DEBUG/TRACE 将问数快照、SQL 审计参数或图内状态写入应用日志。
 logging:

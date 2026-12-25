@@ -47,8 +47,25 @@ class PackageBoundariesTest {
     @Test
     void integrationsDoNotDependOnBusinessServicesOrMappers() {
         noClasses().that().resideInAPackage(ROOT + "integration..")
-                .should().dependOnClassesThat().resideInAnyPackage(
+                .should().dependOnClassesThat(com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage(
                         ROOT + "controller..", ROOT + "service..", ROOT + "mapper..", ROOT + "job..")
+                        .and(com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackages(ROOT + "mapper.query..", ROOT + "mapper.vector..", ROOT + "mapper.typehandler..")))
+                .check(PRODUCTION_CLASSES);
+    }
+
+    @Test
+    void onlyReadOnlyAdapterCanAccessDedicatedQueryMappers() {
+        noClasses().that().resideInAPackage(ROOT + "integration..")
+                .and().doNotHaveFullyQualifiedName(ROOT + "integration.query.ReadOnlyQueryClient")
+                .should().dependOnClassesThat().resideInAPackage(ROOT + "mapper.query..")
+                .check(PRODUCTION_CLASSES);
+    }
+
+    @Test
+    void vectorPersistenceIsRestrictedToVectorAndEvaluationAdapters() {
+        noClasses().that().resideInAPackage(ROOT + "integration..")
+                .and().resideOutsideOfPackages(ROOT + "integration.vector..", ROOT + "integration.evaluation..")
+                .should().dependOnClassesThat().resideInAnyPackage(ROOT + "mapper.vector..", ROOT + "mapper.typehandler..")
                 .check(PRODUCTION_CLASSES);
     }
 

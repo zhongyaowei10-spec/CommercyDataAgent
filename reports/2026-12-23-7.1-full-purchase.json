@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-25",
+  "username": "demo-buyer-my2q5j9g",
+  "base": "http://127.0.0.1:18880",
+  "steps": [
+    "游客搜索、查看详情并进入注册登录",
+    "注册顾客账号并登录，返回商城",
+    "新增本人默认地址",
+    "订单 e1e6d042-cc95-4b63-9ac3-1a1e32b3e2f6 预览 ¥318/零运费、幂等提交并模拟支付",
+    "后台筛选 demo-buyer-my2q5j9g 并发货 e1e6d042-cc95-4b63-9ac3-1a1e32b3e2f6",
+    "顾客确认收货，首笔订单完成",
+    "独立订单 99b50a3d-d578-4b71-9ef4-8dce7249603c 审核通过并模拟整单退款 ¥318",
+    "经营看板当日增量对账：实付 +¥636/2 单/6 件，退款 +¥318",
+    "库存从 20/20 经两次支付扣减 4/2 件与一次整单退款回补 2/1 件，最终 18/19，仅回补一次"
+  ],
+  "paidOrder": "e1e6d042-cc95-4b63-9ac3-1a1e32b3e2f6",
+  "refundOrder": "99b50a3d-d578-4b71-9ef4-8dce7249603c",
+  "baseline": {
+    "paidAmount": 0,
+    "paidOrders": 0,
+    "quantity": 0,
+    "refundAmount": 0
+  },
+  "after": {
+    "paidAmount": 636,
+    "paidOrders": 2,
+    "quantity": 6,
+    "refundAmount": 318
+  },
+  "delta": {
+    "paidAmount": 636,
+    "paidOrders": 2,
+    "quantity": 6,
+    "refundAmount": 318
+  },
+  "stockAfter": {
+    "sku1": 18,
+    "sku2": 19
+  }
+}

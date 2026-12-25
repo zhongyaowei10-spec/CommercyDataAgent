@@ -21,6 +21,6 @@ class DependencyHealthController {
     ResponseEntity<DependencyHealthVO> health() {
         DependencyStatus status = dependencies.check();
         return ResponseEntity.status(status.healthy() ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE)
-                .body(new DependencyHealthVO(status.mysqlUp() ? "UP" : "DOWN", status.milvusUp() ? "UP" : "DOWN"));
+                .body(new DependencyHealthVO(status.postgresql(),status.pgvector(),status.knowledge(),status.embedding(),status.worker()));
     }
 }

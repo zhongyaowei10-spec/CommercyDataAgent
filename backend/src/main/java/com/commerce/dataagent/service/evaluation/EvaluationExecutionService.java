@@ -46,6 +46,19 @@ public class EvaluationExecutionService {
 
     /** 后台评测线程已由任务服务绑定发起管理员身份，此处不重复读取 HTTP 会话上下文。 */
     EvaluationExecutionResult executeInternal(long runId,long sampleId,long attemptId) {
+        com.commerce.dataagent.integration.observability.ObservationContext.ObservationScope scope =
+                com.commerce.dataagent.integration.observability.ObservationContext.openRoot(Map.of(
+                        "evaluationRunId", String.valueOf(runId),
+                        "sampleId", String.valueOf(sampleId),
+                        "attemptId", String.valueOf(attemptId)));
+        try {
+        return executeWithScope(runId, sampleId, attemptId);
+        } finally {
+            scope.close();
+        }
+    }
+
+    private EvaluationExecutionResult executeWithScope(long runId,long sampleId,long attemptId) {
         EvaluationRun run = runs.findById(runId);
         EvaluationRunSample sample = samples.findById(sampleId);
         EvaluationAttempt attempt = attempts.findById(attemptId);

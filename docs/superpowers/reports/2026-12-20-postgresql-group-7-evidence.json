@@ -1,0 +1,191 @@
+{
+  "change": "migrate-to-postgresql-pgvector",
+  "group": 7,
+  "date": "2026-12-20",
+  "realAgentQualityStatus": "BLOCKED",
+  "embedding": {
+    "model": "qwen3-embedding:0.6b",
+    "dimensions": 1024,
+    "status": "UNAVAILABLE",
+    "httpStatus": 500,
+    "reason": "OLLAMA_LLAMA_SERVER_BINARY_MISSING",
+    "modelFilesPresent": true
+  },
+  "generation": {
+    "model": "deepseek-flash",
+    "probeStatus": "AVAILABLE",
+    "fullAgentQualityMeasured": false
+  },
+  "rag": {
+    "recallAtK": {
+      "value": null,
+      "status": "NOT_RUN",
+      "reason": "REAL_EMBEDDING_UNAVAILABLE"
+    },
+    "precisionAtK": {
+      "value": null,
+      "status": "NOT_RUN",
+      "reason": "REAL_EMBEDDING_UNAVAILABLE"
+    },
+    "mrrAtK": {
+      "value": null,
+      "status": "NOT_RUN",
+      "reason": "REAL_EMBEDDING_UNAVAILABLE"
+    },
+    "requiredKnowledgeCompleteness": {
+      "value": null,
+      "status": "NOT_RUN",
+      "reason": "REAL_EMBEDDING_UNAVAILABLE"
+    }
+  },
+  "agentBusinessAccuracy": {
+    "value": null,
+    "status": "NOT_RUN",
+    "latencyMs": null,
+    "reason": "REAL_EMBEDDING_UNAVAILABLE"
+  },
+  "independentReferenceLedger": {
+    "database": "commerce_eval_asset_6ac25a0e5d5b4c5f",
+    "role": "commerce_reference",
+    "mode": "REFERENCE_SQL_ONLY",
+    "sql": "SELECT json_build_object('paidAmount',SUM(amount) FILTER(WHERE event_type='PAYMENT'),'refundAmount',SUM(amount) FILTER(WHERE event_type='REFUND'),'paidOrders',COUNT(DISTINCT order_id) FILTER(WHERE event_type='PAYMENT')) FROM evaluation_query.q_order_events WHERE occurred_at >= TIMESTAMPTZ '2026-11-30T16:00:00Z' AND occurred_at < TIMESTAMPTZ '2026-12-12T04:00:00Z'",
+    "actual": {
+      "paidAmount": "1095.00",
+      "refundAmount": "279.00",
+      "paidOrders": 9
+    },
+    "expected": {
+      "paidAmount": "1095.00",
+      "refundAmount": "279.00",
+      "paidOrders": 9
+    },
+    "manifestHash": "daa2871ab5a2badec8716cc85bdece311111d0aa0069216fe4775b2482d57270"
+  },
+  "standaloneRealRagasCalibration": {
+    "engineVersion": "ragas-0.4.4",
+    "judgeConfig": {
+      "configId": "pg-real-judge-v1",
+      "engineVersion": "ragas-0.4.4",
+      "maxTokens": 2048,
+      "model": "deepseek-flash",
+      "promptDigest": "12155ecdf368c16b24f65a8e343d018b862fda9294abc7c5032f9ff704eccab0",
+      "promptVersion": "faithfulness-zh-v1",
+      "provider": "openai",
+      "temperature": 0.0,
+      "topP": 1.0
+    },
+    "judgeConfigHash": "2486659399401bbf270d44a78650780daaf95aa2941db33cdc82236c930c2884",
+    "judgeBaseHost": "api.deepseek.com",
+    "records": [
+      {
+        "name": "supported-refund-rule",
+        "status": "SUCCESS",
+        "score": 1.0,
+        "reason": "SCORED",
+        "claims": [
+          {
+            "statement": "退款金额按照退款成功事件的发生时间统计。",
+            "supported": true
+          },
+          {
+            "statement": "统计区间按照北京时间划分。",
+            "supported": true
+          }
+        ]
+      },
+      {
+        "name": "partially-supported-paid-rule",
+        "status": "SUCCESS",
+        "score": 0.0,
+        "reason": "SCORED",
+        "claims": [
+          {
+            "statement": "本周实付金额为318元。",
+            "supported": false
+          },
+          {
+            "statement": "实付金额统计已支付订单。",
+            "supported": false
+          },
+          {
+            "statement": "退款计入实付金额。",
+            "supported": false
+          }
+        ]
+      },
+      {
+        "name": "unsupported-conversion-claim",
+        "status": "SUCCESS",
+        "score": 0.0,
+        "reason": "SCORED",
+        "claims": [
+          {
+            "statement": "本周转化率是25%。",
+            "supported": false
+          },
+          {
+            "statement": "本周转化率的数据来自访问日志统计。",
+            "supported": false
+          }
+        ]
+      }
+    ]
+  },
+  "backendIntegration": {
+    "tests": 370,
+    "passed": 369,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 1,
+    "skipReason": "Historical MySQL V013 upgrade path; PostgreSQL uses explicit rebuild"
+  },
+  "thresholdsChanged": false,
+  "originalAssetsChanged": false,
+  "engineeringValidation": {
+    "frontendUnit": {
+      "passed": 39
+    },
+    "frontendBuild": [
+      "shop",
+      "admin"
+    ],
+    "realBackendBrowser": {
+      "passed": 5
+    },
+    "mockApiBrowser": {
+      "passed": 20
+    },
+    "workerUnit": {
+      "passed": 33
+    },
+    "evaluationScriptUnit": {
+      "passed": 15
+    },
+    "lifecycleGuard": {
+      "passed": 2
+    },
+    "derivedAssetFilesVerified": 24,
+    "testProfileRejectedByRealRunner": true,
+    "testPropertiesExcludedFromProductionJar": true
+  },
+  "retrievalIdentity": {
+    "databaseEngine": "POSTGRESQL",
+    "postgresqlVersion": "18.7",
+    "pgvectorVersion": "0.8.7",
+    "metric": "COSINE",
+    "algorithm": "EXACT",
+    "realEmbeddingSpaceId": null,
+    "reason": "NO_REAL_EMBEDDING_SPACE_BUILT"
+  },
+  "progress": {
+    "completeTasks": 21,
+    "totalTasks": 22,
+    "completedGroup7": [
+      "7.2"
+    ],
+    "blockedGroup7": [
+      "7.1"
+    ]
+  },
+  "resourcesCleaned": true
+}

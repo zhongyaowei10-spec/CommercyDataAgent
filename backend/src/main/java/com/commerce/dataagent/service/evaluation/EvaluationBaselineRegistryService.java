@@ -72,12 +72,12 @@ public class EvaluationBaselineRegistryService {
         if (runtime.analytics.rules(rule).isEmpty()) { throw new IllegalStateException("候选规则快照不存在。"); }
         KnowledgeBuildPO build = new KnowledgeBuildPO();
         build.setVersion(rule);build.setModelId(runtime.vectors.modelId());build.setDimensions(runtime.vectors.dimensions());
-        build.setCollectionName(runtime.vectors.collectionName());build.setStatus("INDEXED");
+        build.setSpaceId(runtime.vectors.spaceId());build.setStatus("INDEXED");
         runtime.vectors.build(build,runtime.knowledgeMapper.releaseEntries(rule));
         runtime.knowledgeMapper.indexReady(build);
         runtime.indexes.prepare(rule);
-        return Map.of("ruleVersion",rule,"knowledgeCollection",runtime.vectors.collectionName(),
-                "schemaCollection",runtime.schemaVectors.collectionName());
+        return Map.of("ruleVersion",rule,"knowledgeSpaceId",runtime.vectors.spaceId(),
+                "schemaSpaceId",runtime.schemaVectors.spaceId());
     }
 
     public EvaluationRunContext freeze(String alias, String expectedHash, long versionId, String datasetHash,
@@ -100,17 +100,18 @@ public class EvaluationBaselineRegistryService {
         SqlCatalogSnapshot catalog = runtime.catalogs.snapshot(rule);
         runtime.catalogs.verifyPhysical(catalog);
         if (!settings.getSchemaVersion().equals(catalog.version())
-                || !catalog.schema().equals(runtime.query.mapper(EvaluationBaselineFactsMapper.class).database())
+                || !catalog.database().equals(runtime.query.mapper(EvaluationBaselineFactsMapper.class).database())
+                || !catalog.schema().equals(settings.getQuerySchema())
                 || !runtime.indexes.ready(catalog) || runtime.analytics.rules(rule).isEmpty()) {
             throw new IllegalStateException("候选规则、目录或索引未就绪。");
         }
         KnowledgeVectorIndex vectors = runtime.vectors;
         SqlSchemaVectorIndex schemaVectors = runtime.schemaVectors;
-        KnowledgeBuildPO build = runtime.knowledgeMapper.releaseIndex(rule,vectors.modelId(),vectors.dimensions());
+        KnowledgeBuildPO build = runtime.knowledgeMapper.releaseIndex(rule,vectors.modelId(),vectors.dimensions(),vectors.spaceId());
         if (build == null) { build = runtime.knowledgeMapper.build(rule); }
         if (build == null || !"INDEXED".equals(build.getStatus()) || !rule.equals(build.getVersion())
                 || !vectors.modelId().equals(build.getModelId()) || vectors.dimensions()!=build.getDimensions()
-                || !vectors.collectionName().equals(build.getCollectionName())) {
+                || !vectors.spaceId().equals(build.getSpaceId())) {
             throw new IllegalStateException("候选知识索引未就绪。");
         }
         String dataHash = fingerprint(runtime,catalog);
@@ -120,11 +121,16 @@ public class EvaluationBaselineRegistryService {
         }
         EvaluationRunContext context = new EvaluationRunContext();
         context.setBaselineId(alias);context.setBaselineHash(expectedHash);context.setDataHash(dataHash);
+        context.setDatabaseEngine("POSTGRESQL");context.setDialect("POSTGRESQL");
+        context.setDatabaseVersion(runtime.query.mapper(EvaluationBaselineFactsMapper.class).engineVersion());
+        context.setDatabase(catalog.database());context.setFactsSchema(settings.getFactsSchema());context.setQuerySchema(settings.getQuerySchema());
+        context.setSeedVersion(settings.getSeedVersion());context.setQueryContractVersion(catalog.queryContractVersion());
+        context.setKnowledgeSpace(vectors.space());context.setSchemaSpace(schemaVectors.space());
         context.setDatasetVersionId(versionId);context.setDatasetHash(datasetHash);
         context.setRuleVersion(rule);context.setSchemaVersion(catalog.version());context.setKnowledgeIndexVersion(build.getVersion());
         context.setEmbeddingId(vectors.modelId());context.setEmbeddingDimensions(vectors.dimensions());
-        context.setKnowledgeCollection(vectors.collectionName());context.setSchemaCollection(schemaVectors.collectionName());
-        context.setModelId(modelId);context.setPromptVersion("CHAT-SQL-PROMPT-2");context.setAsOf(asOf);context.setTimeZone("Asia/Shanghai");context.setTopK(k);context.setMode(mode);
+        context.setKnowledgeSpaceId(vectors.spaceId());context.setSchemaSpaceId(schemaVectors.spaceId());
+        context.setModelId(modelId);context.setPromptVersion("CHAT-SQL-PG-PROMPT-3");context.setAsOf(asOf);context.setTimeZone("Asia/Shanghai");context.setTopK(k);context.setMode(mode);
         context.setJudgeConfigId(scoring.getJudgeConfigId());context.setJudgeConfigHash(scoring.judgeConfigHash());
         context.setJudgeEngineVersion(scoring.getJudgeEngineVersion());context.setJudgePromptVersion(scoring.getJudgePromptVersion());
         context.setJudgeModel(scoring.getJudgeModel());
@@ -168,21 +174,35 @@ public class EvaluationBaselineRegistryService {
         EvaluationBaselineFactsMapper facts = runtime.metadata.mapper(EvaluationBaselineFactsMapper.class);
         String database = facts.database();
         EvaluationBaselineFactsMapper reader = runtime.query.mapper(EvaluationBaselineFactsMapper.class);
-        String querySchema = reader.database();
-        if (database == null || (facts.serverUuid().equals(bindings.serverUuid()) && database.equals(bindings.database()))
-                || database.equals(querySchema) || !facts.serverUuid().equals(reader.serverUuid())) {
-            throw new IllegalStateException("评测事实、视图和主应用必须隔离。");
+        EvaluationBaselineFactsMapper reference = runtime.reference.mapper(EvaluationBaselineFactsMapper.class);
+        String querySchema = settings.getQuerySchema();
+        if (database == null || !database.equals(settings.getDatabase()) || database.equals(bindings.database())
+                || !database.equals(reader.database()) || !database.equals(reference.database())
+                || !facts.serverUuid().equals(reader.serverUuid()) || !facts.serverUuid().equals(reference.serverUuid())
+                || !"evaluation_facts".equals(settings.getFactsSchema()) || !"evaluation_query".equals(querySchema)
+                || settings.getQueryUsername().equals(settings.getReferenceUsername()) || facts.factsWritable()) {
+            throw new IllegalStateException("PG基线身份、事实封存或隔离范围不符。");
+        }
+        for (EvaluationSessionProvider provider : List.of(runtime.query,runtime.reference)) {
+            com.commerce.dataagent.mapper.query.ReadOnlyQueryMapper access=provider.mapper(com.commerce.dataagent.mapper.query.ReadOnlyQueryMapper.class);
+            Map<String,Object> identity=access.identity();
+            if(!Objects.equals(identity.get("username"),provider==runtime.query?settings.getQueryUsername():settings.getReferenceUsername())
+                    || !Boolean.FALSE.equals(identity.get("privileged")) || access.unsafePrivileges(querySchema)) {
+                throw new IllegalStateException("评测只读角色权限不符合要求。");
+            }
         }
         Map<String,String> definitions = new HashMap<>();
         for (Map<String,Object> view : facts.views(querySchema)) {
-            definitions.put(String.valueOf(view.get("name")),(String)view.get("definition"));
+            definitions.put(String.valueOf(view.get("name")),view.get("sources")==null?null:"SELECT 1 FROM "+view.get("sources"));
         }
         // 授权目录不能仅凭视图名称通过；逐个核对真实视图的事实来源。
         for (String table : runtime.catalogs.snapshot(rule).tables().keySet()) {
-            new com.commerce.dataagent.domain.rule.evaluation.EvaluationViewBindingRules().validate(definitions.get(table),database);
+            new com.commerce.dataagent.domain.rule.evaluation.EvaluationViewBindingRules().validate(definitions.get(table),settings.getFactsSchema());
         }
         tools.jackson.databind.JsonNode descriptor = json.readTree(facts.manifest());
-        if (!settings.getManifestHash().equals(descriptor.path("sha256").asText())) {
+        if (!settings.getManifestHash().equals(descriptor.path("sha256").asText())
+                || !settings.getSeedVersion().equals(descriptor.path("seedVersion").asText())
+                || !"POSTGRESQL".equals(descriptor.path("dialect").asText())) {
             throw new IllegalStateException("基线清单摘要不符。");
         }
     }
@@ -195,7 +215,8 @@ public class EvaluationBaselineRegistryService {
 
     private String sourceHash(EvaluationRegistryProperties.Baseline settings) {
         return hash(settings.getMetadataUrl()+"|"+settings.getMetadataUsername()+"|"+settings.getQueryUrl()+"|"
-                +settings.getQueryUsername()+"|"+settings.getManifestHash()+"|"+settings.getSchemaVersion());
+                +settings.getQueryUsername()+"|"+settings.getManifestHash()+"|"+settings.getSchemaVersion()+"|"
+                +settings.getDatabase()+"|"+settings.getFactsSchema()+"|"+settings.getQuerySchema()+"|"+settings.getSeedVersion()+"|"+settings.getReferenceUrl()+"|"+settings.getReferenceUsername());
     }
 
     private String fingerprint(EvaluationRuntimeService runtime, SqlCatalogSnapshot catalog) {
@@ -213,7 +234,7 @@ public class EvaluationBaselineRegistryService {
                         Object cell = row.get(column);
                         values.add(canonicalCell(cell));
                     }
-                    String encoded = json.writeValueAsString(values); bytes += encoded.length();
+                    String encoded = json.writeValueAsString(values); bytes += encoded.getBytes(StandardCharsets.UTF_8).length;
                     if (bytes>67108864) { throw new IllegalStateException("基线超过首版大小上限。"); }
                     normalized.add(encoded);
                 }
@@ -226,11 +247,15 @@ public class EvaluationBaselineRegistryService {
 
     private String canonicalCell(Object value) {
         if (value == null) { return null; }
-        if (value instanceof BigDecimal number) { return number.toPlainString(); }
+        if (value instanceof BigDecimal number) { return number.stripTrailingZeros().toPlainString(); }
         // 时间指纹固定为 UTC，避免 JVM 默认时区影响相同数据库的登记结果。
         if (value instanceof java.sql.Timestamp time) { return time.toInstant().toString(); }
         if (value instanceof java.sql.Date date) { return date.toLocalDate().toString(); }
         if (value instanceof java.sql.Time time) { return time.toLocalTime().toString(); }
+        if (value instanceof java.time.OffsetDateTime time) { return time.toInstant().toString(); }
+        if (value instanceof org.postgresql.util.PGobject pg && ("jsonb".equals(pg.getType()) || "json".equals(pg.getType()))) {
+            return new com.commerce.dataagent.domain.rule.evaluation.EvaluationContentHash().canonicalJson(pg.getValue());
+        }
         if (value instanceof byte[] bytes) { return Base64.getEncoder().encodeToString(bytes); }
         return String.valueOf(value);
     }

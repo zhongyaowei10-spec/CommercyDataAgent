@@ -27,7 +27,7 @@ public final class EvaluationReferenceSql {
         if (sql == null || sql.isBlank() || sql.length() > 24000) {
             throw new IllegalArgumentException("参考查询无效。");
         }
-        if (sql.contains("#{") || sql.contains("${") || sql.contains("--") || sql.contains("/*") || sql.contains("@")) {
+        if (sql.contains("#{") || sql.contains("${") || sql.contains("--") || sql.contains("/*") || sql.contains("@") || sql.contains(";") || sql.contains("`") || sql.contains("$")) {
             throw new IllegalArgumentException("参考查询包含不受支持的表达式或注释。");
         }
         StringBuilder bound = new StringBuilder(sql.length() + 32);
@@ -56,7 +56,7 @@ public final class EvaluationReferenceSql {
                 if (parameterIndex >= parameters.size()) {
                     throw new IllegalArgumentException("参考查询占位符多于参数。");
                 }
-                bound.append("#{parameters[").append(parameterIndex).append("]}");
+                bound.append("#{parameters[").append(parameterIndex).append("],jdbcType=OTHER}");
                 parameterIndex++;
                 continue;
             }

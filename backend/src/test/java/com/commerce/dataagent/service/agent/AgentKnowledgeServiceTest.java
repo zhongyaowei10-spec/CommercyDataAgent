@@ -22,7 +22,7 @@ class SqlKnowledgeServiceTest {
         current.setVersion("V2"); current.setStatus("INDEXED"); current.setModelId("current"); current.setDimensions(64);
         when(index.modelId()).thenReturn("current"); when(index.dimensions()).thenReturn(64);
         when(mapper.build("V2")).thenReturn(old);
-        when(mapper.releaseIndex("V2", "current", 64)).thenReturn(current);
+        when(mapper.releaseIndex("V2", "current", 64, null)).thenReturn(current);
         when(index.search(current, "近义问法", null, 8)).thenReturn(List.of());
         AgentRunState run = new AgentRunState(); run.setQuestion("近义问法"); run.setReleaseVersion("V2");
         new SqlKnowledgeService(mapper, index).recall(run);

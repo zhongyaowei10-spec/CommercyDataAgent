@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <springProperty scope="context" name="LOG_DIRECTORY" source="commerce.observability.log.directory"
+                    defaultValue="/var/lib/commerce/logs"/>
+
+    <!-- 部署模式：单份持久 JSON 文件 + 有限控制台故障摘要，不双写完整日志。 -->
+    <springProfile name="!stdout-json">
+        <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+            <file>${LOG_DIRECTORY}/commerce-dataagent.jsonl</file>
+            <append>true</append>
+            <encoder class="com.commerce.dataagent.integration.observability.StructuredLogEncoder"/>
+            <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+                <fileNamePattern>${LOG_DIRECTORY}/archive/commerce-dataagent.%d{yyyy-MM-dd}.%i.jsonl.gz</fileNamePattern>
+                <maxFileSize>20MB</maxFileSize>
+                <maxHistory>15</maxHistory>
+                <totalSizeCap>950MB</totalSizeCap>
+                <cleanHistoryOnStart>true</cleanHistoryOnStart>
+            </rollingPolicy>
+        </appender>
+
+        <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+            <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
+                <level>WARN</level>
+            </filter>
+            <encoder class="com.commerce.dataagent.integration.observability.StructuredLogEncoder"/>
+        </appender>
+
+        <root level="INFO">
+            <appender-ref ref="FILE"/>
+            <appender-ref ref="CONSOLE"/>
+        </root>
+    </springProfile>
+
+    <!-- 开发模式：仅 stdout JSON；保留由运行环境负责，不声称满足部署验收。 -->
+    <springProfile name="stdout-json">
+        <appender name="CONSOLE_JSON" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder class="com.commerce.dataagent.integration.observability.StructuredLogEncoder"/>
+        </appender>
+        <root level="INFO">
+            <appender-ref ref="CONSOLE_JSON"/>
+        </root>
+    </springProfile>
+
+    <logger name="com.commerce.dataagent.mapper.AgentConversationMapper" level="INFO"/>
+    <logger name="com.commerce.dataagent.mapper.SqlAuditMapper" level="INFO"/>
+    <logger name="com.commerce.dataagent.mapper.KnowledgeMapper" level="INFO"/>
+    <logger name="com.alibaba.cloud.ai.graph" level="INFO"/>
+    <logger name="org.springframework.ai.chat" level="INFO"/>
+</configuration>

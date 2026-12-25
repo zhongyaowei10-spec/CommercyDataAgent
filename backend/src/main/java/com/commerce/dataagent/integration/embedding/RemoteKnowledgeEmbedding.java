@@ -95,6 +95,9 @@ public class RemoteKnowledgeEmbedding implements KnowledgeEmbeddingModel {
     }
 
     @Override
+    public boolean configured() { return !endpoint.isBlank() && !apiKey.isBlank() && !model.isBlank() && dimensions>0 && dimensions<=16000; }
+
+    @Override
     public String modelId() {
         if (model.isBlank()) {
             return "unconfigured";

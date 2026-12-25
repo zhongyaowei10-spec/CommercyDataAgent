@@ -311,6 +311,23 @@ public class EvaluationRunService {
     private void scoreAttempt(EvaluationRun run, EvaluationRunContext context, EvaluationRunSample sample,
             long executionAttemptId, long scoringAttemptId, EvaluationExecutionResult result,
             String claimToken, boolean live) {
+        com.commerce.dataagent.integration.observability.ObservationContext.ObservationScope scope =
+                com.commerce.dataagent.integration.observability.ObservationContext.openRoot(Map.of(
+                        "evaluationRunId", String.valueOf(run.getId()),
+                        "sampleId", String.valueOf(sample.getId()),
+                        "attemptId", String.valueOf(scoringAttemptId),
+                        "sourceAttemptId", String.valueOf(executionAttemptId)));
+        try {
+            scoreAttemptWithScope(run, context, sample, executionAttemptId, scoringAttemptId,
+                    result, claimToken, live);
+        } finally {
+            scope.close();
+        }
+    }
+
+    private void scoreAttemptWithScope(EvaluationRun run, EvaluationRunContext context, EvaluationRunSample sample,
+            long executionAttemptId, long scoringAttemptId, EvaluationExecutionResult result,
+            String claimToken, boolean live) {
         ScoringOutcome outcome;
         try {
             if (result == null) {

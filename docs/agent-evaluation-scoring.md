@@ -127,14 +127,14 @@ Worker 配置项：
 
 ## Compose、停用与回退
 
-`compose.yaml` 新增可选服务 `evaluation-worker`（profile `evaluation-worker`），构建 `evaluation-worker/Dockerfile`，仅容器网络暴露 18229 并提供带 timeout 的 Python 健康检查；`app` 不 `depends_on` Worker，`/api/health` 也不检查 Worker。Worker 关闭时商城、看板与 Agent 继续正常；对适用样本的评测评分会保存 `ERROR/JUDGE_UNAVAILABLE`。
+`compose.yaml` 新增可选服务 `evaluation-worker`（profile `evaluation-worker`），构建 `evaluation-worker/Dockerfile`，仅容器网络暴露 18229 并提供带 timeout 的 Python 健康检查；`app` 不 `depends_on` Worker，`/api/health` 报告 Worker 配置启用状态，不探测评判模型可用性。Worker 关闭时商城、看板与 Agent 继续正常；对适用样本的评测评分会保存 `ERROR/JUDGE_UNAVAILABLE`。
 
 启动或停止 Worker：
 
 ```powershell
 # 在 .env 配置 COMMERCE_EVAL_WORKER_TOKEN、COMMERCE_EVAL_JUDGE_MODEL、COMMERCE_EVAL_JUDGE_BASE_URL、COMMERCE_EVAL_JUDGE_API_KEY
-docker compose --profile evaluation-worker up -d --build
-docker compose stop evaluation-worker
+docker compose -p commerce-dataagent --profile evaluation-worker up -d --build evaluation-worker
+docker compose -p commerce-dataagent stop evaluation-worker
 ```
 
 Java 与 Worker 的 `JUDGE_CONFIG_ID` / `JUDGE_PROVIDER` / `JUDGE_MODEL` 必须一致，否则冻结摘要校验失败并明确标记 `JUDGE_UNAVAILABLE`。超时建议 Java 总超时大于 Worker 评判超时（默认 30 > 20 秒）。
@@ -146,3 +146,5 @@ $env:COMMERCE_EVAL_RUNS_ENABLED='false'
 ```
 
 入口停用后不再领取或执行任务，管理员创建/重试/重评分返回 503，读取既有数据集、任务与报告仍可用；也可直接不启动 Worker 或移除 `commerce.evaluation.scoring.worker-url`。回退时先停止任务执行（停用入口或停止 Worker/应用），保留 `evaluation_*` 表及历史标准与成绩，不删除业务数据；部署新版本遇到运行中任务按 INTERRUPTED 语义恢复，不自动重复调用模型。
+
+PG环境需先按[部署说明](postgresql-deployment.md)显式初始化postgres和app，再启动可选Worker。恢复时保留标准和历史任务，停止app后逐库备份，不能认为主库dump包含独立基线。

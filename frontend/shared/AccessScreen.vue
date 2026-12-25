@@ -1,12 +1,17 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, provide, ref, shallowRef } from 'vue';
 import { createSessionClient, type Session } from './session-client';
+import { returnPathFromLocation } from './return-path';
 import { createWorkspaceSession, workspaceSessionKey, type WorkspaceSession } from './workspace-session';
+import GuestCatalog from '../shop/GuestCatalog.vue';
 
 const props = defineProps<{ area: 'shop' | 'admin' }>();
 const client = createSessionClient();
 const username = ref('');
 const password = ref('');
+const nickname = ref('');
+const mode = ref<'login' | 'register'>('login');
+const notice = ref('');
 const current = ref<Session | null>(null);
 const workspace = shallowRef<WorkspaceSession | null>(null);
 const workspaceVersion = ref(0);
@@ -22,6 +27,10 @@ const allowed = computed(() => current.value &&
   (props.area === 'shop' ? current.value.role === 'CUSTOMER' : current.value.role !== 'CUSTOMER'));
 const roleNames = { CUSTOMER: '顾客', OPERATOR: '运营人员', ADMIN: '管理员' };
 
+function allows(session: Session) {
+  return props.area === 'shop' ? session.role === 'CUSTOMER' : session.role !== 'CUSTOMER';
+}
+
 function setSession(session: Session | null) {
   if (session?.username === current.value?.username && session?.role === current.value?.role) return;
   authRevision++;
@@ -29,12 +38,25 @@ function setSession(session: Session | null) {
   workspace.value = null;
   current.value = session;
   workspaceVersion.value++;
-  if (session && props.area === 'admin' && session.role !== 'CUSTOMER') {
+  // 商城与后台都使用独立请求作用域，退出或换人后旧响应不能写回页面。
+  if (session && allows(session)) {
     workspace.value = createWorkspaceSession(() => {
       setSession(null);
       error.value = '登录已失效，请重新登录。';
     });
   }
+}
+
+/** 本地结束会话，不调用退出接口；用于改密后服务端已使会话失效的场景。 */
+function endSession(message?: string) {
+  authRevision++;
+  workspace.value?.invalidate();
+  workspace.value = null;
+  current.value = null;
+  workspaceVersion.value++;
+  mode.value = 'login';
+  password.value = '';
+  error.value = message ?? '';
 }
 
 async function checkSession() {
@@ -85,11 +107,34 @@ onBeforeUnmount(() => {
 
 async function signIn() {
   authRevision++;
+  notice.value = '';
   await run(async () => {
     await client.signIn(username.value, password.value);
     password.value = '';
     setSession(await client.current());
+    const target = returnPathFromLocation(window.location.search, window.location.hash);
+    if (target) {
+      window.location.replace(target);
+    }
   });
+}
+
+async function register() {
+  authRevision++;
+  notice.value = '';
+  await run(async () => {
+    await client.register(username.value, password.value, nickname.value);
+    password.value = '';
+    nickname.value = '';
+    mode.value = 'login';
+    notice.value = '注册成功，请使用新账号登录。';
+  });
+}
+
+function switchMode(next: 'login' | 'register') {
+  mode.value = next;
+  error.value = '';
+  notice.value = '';
 }
 
 async function signOut() {
@@ -105,10 +150,12 @@ async function signOut() {
   <main class="access" :class="[area, { live: current && allowed }]">
     <template v-if="current && allowed">
       <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <slot :key="workspaceVersion" :session="current" :sign-out="signOut" />
+      <slot :key="workspaceVersion" :session="current" :sign-out="signOut" :end-session="endSession" />
     </template>
 
-    <section v-else class="card" aria-labelledby="page-title">
+    <template v-else>
+    <GuestCatalog v-if="area === 'shop' && !current" />
+    <section class="card" aria-labelledby="page-title">
       <div class="brand">
         <span class="mark" aria-hidden="true">橙</span>
         <div>
@@ -126,9 +173,35 @@ async function signOut() {
         <button class="ghost" type="button" :disabled="pending" @click="signOut">退出登录</button>
       </template>
 
+      <template v-else-if="mode === 'register'">
+        <h1 id="page-title">注册顾客账号</h1>
+        <p class="hint">注册后即可下单、查看订单与申请退款。用户名不区分大小写。</p>
+        <form @submit.prevent="register">
+          <label>
+            用户名
+            <input v-model="username" name="username" autocomplete="username" minlength="3" maxlength="32" required>
+          </label>
+          <label>
+            昵称（选填）
+            <input v-model="nickname" name="nickname" autocomplete="nickname" maxlength="50">
+          </label>
+          <label>
+            密码
+            <input v-model="password" name="password" type="password" autocomplete="new-password"
+              minlength="8" maxlength="64" required>
+          </label>
+          <button :disabled="pending" type="submit">{{ pending ? '请稍候…' : '注册' }}</button>
+        </form>
+        <p class="switch">
+          已有账号？
+          <button class="link" type="button" @click="switchMode('login')">返回登录</button>
+        </p>
+      </template>
+
       <template v-else>
         <h1 id="page-title">登录</h1>
         <p class="hint">{{ area === 'shop' ? '登录后可下单、查看订单与申请退款。' : '管理员与运营人员登录后进入工作台。' }}</p>
+        <p v-if="notice" class="notice" role="status">{{ notice }}</p>
         <form @submit.prevent="signIn">
           <label>
             用户名
@@ -140,6 +213,10 @@ async function signOut() {
           </label>
           <button :disabled="pending" type="submit">{{ pending ? '请稍候…' : '登录' }}</button>
         </form>
+        <p v-if="area === 'shop'" class="switch">
+          还没有账号？
+          <button class="link" type="button" @click="switchMode('register')">注册顾客账号</button>
+        </p>
         <p class="switch">
           {{ area === 'shop' ? '管理后台入口' : '商城入口' }}
           <a :href="area === 'shop' ? '/admin/' : '/shop/'">{{ area === 'shop' ? '前往工作台' : '前往商城' }}</a>
@@ -148,6 +225,7 @@ async function signOut() {
 
       <p v-if="error" class="error" role="alert">{{ error }}</p>
     </section>
+    </template>
   </main>
 </template>
 
@@ -294,6 +372,25 @@ a {
   font-size: 12.5px;
   color: var(--muted);
   text-align: center;
+}
+
+.notice {
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--accent-soft);
+  border-radius: var(--radius-sm);
+}
+
+button.link {
+  height: auto;
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent);
+  background: none;
+  border: 0;
 }
 
 .error {

@@ -50,6 +50,7 @@ class ReleaseActivationServiceTest {
         conversations = mock(AgentConversationService.class);
         index = mock(KnowledgeVectorIndex.class);
         transactions = mock(PlatformTransactionManager.class);
+        when(analytics.lockActiveVersion()).thenAnswer(call -> analytics.activeVersion());
         when(transactions.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
                 "admin", "n/a", List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
@@ -154,6 +155,7 @@ class ReleaseActivationServiceTest {
         KnowledgeBuildPO build = new KnowledgeBuildPO();
         build.setVersion(version);
         build.setStatus(status);
+        build.setIndexedCount(1);
         return build;
     }
 

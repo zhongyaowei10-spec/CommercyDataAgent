@@ -10,6 +10,12 @@ spec.loader.exec_module(runner)
 
 
 class RunnerTest(unittest.TestCase):
+    def test_pg_reference_guard_distinguishes_literals_from_statements(self):
+        runner.validate_reference_sql("SELECT order_number FROM q_orders WHERE order_number='x'';DELETE FROM q_orders;--'")
+        for sql in ("SELECT 1; DELETE FROM q_orders", "SELECT 1 -- comment", "SELECT $$text$$", "SELECT E'\\'; DELETE FROM q_orders"):
+            with self.assertRaises(ValueError):
+                runner.validate_reference_sql(sql)
+
     def test_decimal_comparison_and_null_are_not_confused(self):
         self.assertTrue(runner.same_result([["1", "129.00"]], [[1, 129]], False))
         self.assertFalse(runner.same_result([[None]], [[0]], False))

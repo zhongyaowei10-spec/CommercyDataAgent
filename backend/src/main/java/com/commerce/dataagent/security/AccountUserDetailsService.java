@@ -3,7 +3,6 @@ package com.commerce.dataagent.security;
 import com.commerce.dataagent.domain.po.AccountCredentialsPO;
 import com.commerce.dataagent.mapper.AccountMapper;
 import java.util.Optional;
-import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -26,9 +25,7 @@ class AccountUserDetailsService implements UserDetailsService {
             throw new UsernameNotFoundException("Account not found");
         }
         AccountCredentialsPO account = accountResult.get();
-        return User.withUsername(account.username())
-                .password(account.passwordHash())
-                .roles(account.role())
-                .build();
+        return new AccountUserDetails(account.username(), account.passwordHash(), account.role(),
+                account.credentialsVersion());
     }
 }

@@ -15,6 +15,9 @@ public class SqlAgentTask {
     private List<String> requiredFacts = new ArrayList<>();
     private String releaseVersion;
     private String schemaVersion;
+    /** 冻结的不可变检索空间身份，初始召回与 Tool 沿用。 */
+    private String businessSpaceId;
+    private String schemaSpaceId;
     private java.time.Instant asOf;
     private long remainingMillis;
     private SqlCatalogSnapshot catalog;

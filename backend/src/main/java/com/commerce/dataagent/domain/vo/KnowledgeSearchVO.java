@@ -21,4 +21,8 @@ public class KnowledgeSearchVO {
     private String version;
     /** 向量检索的相关性得分，不作为权限或口径正确性的判断依据。 */
     private Double score;
+    /** 原始余弦距离，score = 1 - distance。 */
+    private Double distance;
+    /** 不可变检索空间身份。 */
+    private String spaceId;
 }

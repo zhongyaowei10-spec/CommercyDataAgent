@@ -35,10 +35,11 @@ public interface FulfillmentMapper {
     void requestRefund(@Param("id") long id, @Param("reason") String reason);
 
     @Update("""
-            UPDATE order_refunds r JOIN accounts a ON a.username = #{operator}
-            SET r.refund_status = #{next}, r.reviewed_by = a.id,
-                r.review_reason = #{reason}, r.reviewed_at = CURRENT_TIMESTAMP(6)
-            WHERE r.id = #{refundId} AND r.order_id = #{id} AND r.refund_status = 'REQUESTED'
+            UPDATE order_refunds r
+            SET refund_status = #{next}, reviewed_by = a.id,
+                review_reason = #{reason}, reviewed_at = CURRENT_TIMESTAMP(6)
+            FROM accounts a
+            WHERE a.username = #{operator} AND r.id = #{refundId} AND r.order_id = #{id} AND r.refund_status = 'REQUESTED'
                 AND a.account_role IN ('OPERATOR', 'ADMIN')
             """)
     int reviewRefund(@Param("id") long id, @Param("refundId") long refundId, @Param("next") RefundStatus next,

@@ -3,7 +3,9 @@ import com.commerce.dataagent.integration.SqlDeadline;
 import com.commerce.dataagent.domain.dto.agent.*;
 import com.commerce.dataagent.domain.dto.sql.*;
 import com.commerce.dataagent.integration.query.ReadOnlyQueryClient;
+import com.commerce.dataagent.integration.observability.ObservationRecorder;
 import com.commerce.dataagent.security.AnalyticsPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
 import java.time.Clock;
 import com.commerce.dataagent.domain.rule.agent.AgentRunTiming;
 import com.commerce.dataagent.domain.rule.sql.SqlLoopPolicy;
@@ -14,7 +16,15 @@ import org.springframework.stereotype.Service;
 public class SqlExecutionService {
     private final SqlCatalogService catalogs;private final ReadOnlyQueryClient client;private final Clock clock;
     private final com.commerce.dataagent.mapper.AgentConversationMapper conversations;
-    public SqlExecutionService(SqlCatalogService catalogs,ReadOnlyQueryClient client,Clock clock,com.commerce.dataagent.mapper.AgentConversationMapper conversations) { this.catalogs=catalogs;this.client=client;this.clock=clock;this.conversations=conversations; }
+    private final ObservationRecorder recorder;
+    public SqlExecutionService(SqlCatalogService catalogs,ReadOnlyQueryClient client,Clock clock,com.commerce.dataagent.mapper.AgentConversationMapper conversations) {
+        this(catalogs, client, clock, conversations, null);
+    }
+    @Autowired
+    public SqlExecutionService(SqlCatalogService catalogs,ReadOnlyQueryClient client,Clock clock,
+            com.commerce.dataagent.mapper.AgentConversationMapper conversations, ObservationRecorder recorder) {
+        this.catalogs=catalogs;this.client=client;this.clock=clock;this.conversations=conversations;this.recorder=recorder;
+    }
     /** SQL 执行节点：再次核对身份和目录，在剩余预算内调用独立只读执行器并保存本轮结果快照。 */
     public void execute(AgentRunState run) {
         try (SqlDeadline ignored = SqlDeadline.open(44000L - AgentRunTiming.elapsedMillis(run, clock))) {
@@ -35,14 +45,44 @@ public class SqlExecutionService {
             run.setExecutionStatus(ExecutionStatus.EXECUTED);
         } catch (org.springframework.security.access.AccessDeniedException denied) { throw denied; }
         catch (SqlDeadline.Expired expired) { failure(run, "BUDGET_EXHAUSTED", "查询预算已耗尽，请显式重试。"); }
+        catch (com.commerce.dataagent.exception.SqlQueryFailure failed) {
+            String message=switch(failed.getCode()) {
+                case "QUERY_TIMEOUT" -> "SQL查询超时，请显式重试。";
+                case "QUERY_PERMISSION_DENIED" -> "只读账号权限配置不符合要求，已停止查询。";
+                case "QUERY_CATALOG_MISMATCH" -> "授权目录与数据库不一致，已停止查询。";
+                case "QUERY_PARAMETER_ERROR" -> "SQL参数类型不匹配，请调整条件后显式重试。";
+                default -> "SQL查询失败，请显式重试。";
+            };
+            failure(run,failed.getCode(),message);
+        }
         catch (RuntimeException unavailable) { failure(run,"QUERY_UNAVAILABLE","SQL查询失败或超时，请显式重试。"); }
     }
 
     private SqlResult executeOne(AgentRunState run, ValidatedSql sql, int queries) {
         long available = SqlLoopPolicy.queryBudget(AgentRunTiming.elapsedMillis(run, clock), queries);
-        SqlResult result = client.execute(sql, SqlDeadline.remaining(available));
-        SqlDeadline.remaining(available);
-        return result;
+        boolean comparison = run.getValidatedSql() != null && sql != run.getValidatedSql();
+        ObservationRecorder.SpanHandle span = recorder == null ? null : recorder.start(
+                comparison ? "sql.query.comparison" : "sql.query.current", "CLIENT",
+                Map.of("commerce.status", "EXECUTED"));
+        try {
+            SqlResult result = client.execute(sql, SqlDeadline.remaining(available));
+            if (span != null) {
+                span.setAttribute("commerce.row.count", result.rows().size());
+                span.setAttribute("commerce.truncated", result.truncated());
+                span.setAttribute("commerce.duration.ms", result.durationMs());
+                span.setOutcome("EXECUTED");
+            }
+            SqlDeadline.remaining(available);
+            return result;
+        } catch (com.commerce.dataagent.exception.SqlQueryFailure failed) {
+            if (span != null) { span.markError(failed.getCode()); }
+            throw failed;
+        } catch (RuntimeException unavailable) {
+            if (span != null) { span.markError("QUERY_UNAVAILABLE"); }
+            throw unavailable;
+        } finally {
+            if (span != null) { span.close(); }
+        }
     }
 
     /** 结果组装：保留 JDBC 真实列类型，补充受限单位说明；已证明的发布指标单位覆盖模型建议。 */

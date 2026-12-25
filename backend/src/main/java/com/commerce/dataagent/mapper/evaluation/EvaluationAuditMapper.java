@@ -10,11 +10,11 @@ import org.apache.ibatis.annotations.Select;
 @Mapper
 public interface EvaluationAuditMapper {
     @Select("""
-            SELECT normalized_sql AS normalizedSql, parameter_json AS parameterJson,
-                   validation_status AS validationStatus, error_code AS errorCode,
-                   executed_at AS executedAt, duration_ms AS durationMs,
-                   row_count AS rowCount, truncated AS truncated,
-                   model_id AS modelId, prompt_version AS promptVersion
+            SELECT normalized_sql AS "normalizedSql", parameter_json AS "parameterJson",
+                   validation_status AS "validationStatus", error_code AS "errorCode",
+                   executed_at AS "executedAt", duration_ms AS "durationMs",
+                   row_count AS "rowCount", truncated AS truncated,
+                   model_id AS "modelId", prompt_version AS "promptVersion"
             FROM agent_sql_runs
             WHERE run_id=#{runId}
             ORDER BY attempt_no DESC, id DESC

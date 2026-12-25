@@ -1,0 +1,313 @@
+{
+  "scope": "ONE_EXPLICIT_RETRY_PER_FAILED_DIRECT_CASE_NOT_COHORT_REPLACEMENT",
+  "records": [
+    {
+      "originalTurnId": 26,
+      "expectedStatus": "QUERY",
+      "expectedAmount": 417,
+      "actual": {
+        "action": "QUERY",
+        "calculation": "按支付成功事件时间（北京时间）归属日期，仅汇总category_id=1的家居成交明细金额 unit_price*quantity，按天分组，空集返回0",
+        "comparisonResult": null,
+        "conditions": {
+          "categoryId": 1,
+          "compare": false,
+          "filters": [],
+          "groupBy": "DAY",
+          "metric": "paidAmount",
+          "rangeEnd": "2026-12-09T16:00:00Z",
+          "rangeStart": "2026-12-08T16:00:00Z",
+          "skuId": null
+        },
+        "createdAt": "2026-12-21T03:13:30.134230Z",
+        "dashboard": null,
+        "durationMs": 1807,
+        "evidence": [
+          {
+            "body": "查询最近七天实付金额并按天展示。",
+            "entryId": "00000000-0000-0000-0000-000000000003",
+            "knowledgeType": "QUESTION_EXAMPLE",
+            "source": "PGVECTOR",
+            "targetId": "paidAmount",
+            "title": "最近七天实付多少",
+            "version": "V1"
+          },
+          {
+            "body": "按支付成功时间汇总成交明细金额，退款单独计算。",
+            "entryId": "00000000-0000-0000-0000-000000000001",
+            "knowledgeType": "METRIC_DEFINITION",
+            "source": "PGVECTOR",
+            "targetId": "paidAmount",
+            "title": "实付金额",
+            "version": "V1"
+          },
+          {
+            "body": "成交商品数量。",
+            "entryId": "00000000-0000-0000-0000-000000000008",
+            "knowledgeType": "BUSINESS_ALIAS",
+            "source": "PGVECTOR",
+            "targetId": "quantity",
+            "title": "销量",
+            "version": "V1"
+          },
+          {
+            "body": "使用下单时的单价乘数量，按原主分类归属。",
+            "entryId": "00000000-0000-0000-0000-000000000004",
+            "knowledgeType": "FIELD_DEFINITION",
+            "source": "PGVECTOR",
+            "targetId": "LINE_AMOUNT",
+            "title": "成交明细金额",
+            "version": "V1"
+          },
+          {
+            "body": "支付成功的成交金额。",
+            "entryId": "00000000-0000-0000-0000-000000000007",
+            "knowledgeType": "BUSINESS_ALIAS",
+            "source": "PGVECTOR",
+            "targetId": "paidAmount",
+            "title": "实付",
+            "version": "V1"
+          },
+          {
+            "body": "按规则事件类型采用支付成功或退款成功的时间，按北京时间半开区间归属。",
+            "entryId": "00000000-0000-0000-0000-000000000006",
+            "knowledgeType": "FIELD_DEFINITION",
+            "source": "PGVECTOR",
+            "targetId": "EVENT_OCCURRED_AT",
+            "title": "成功事件时间",
+            "version": "V1"
+          },
+          {
+            "body": "汇总退款成功事件，退款不回写实付金额。",
+            "entryId": "00000000-0000-0000-0000-000000000005",
+            "knowledgeType": "METRIC_DEFINITION",
+            "source": "PGVECTOR",
+            "targetId": "refundAmount",
+            "title": "退款金额",
+            "version": "V1"
+          },
+          {
+            "body": "统计范围内支付订单去重数。",
+            "entryId": "00000000-0000-0000-0000-000000000009",
+            "knowledgeType": "BUSINESS_ALIAS",
+            "source": "PGVECTOR",
+            "targetId": "paidOrders",
+            "title": "支付订单数",
+            "version": "V1"
+          },
+          {
+            "body": "一行一个SKU当前余额，可售=stock_quantity-reserved_quantity；支付时扣库存；列类型 {category_id=bigint, id=bigint, inventory_opened_at=timestamp(6) with time zone, inventory_version=bigint, name=character varying(120), product_id=bigint, reserved_quantity=integer, sku_code=character varying(40), specification=character varying(300), status=character varying(20), stock_quantity=integer, unit_price=numeric(12,2)}",
+            "entryId": "d84ef19e-4573-3feb-9ce2-2cd17e774f13",
+            "knowledgeType": "TABLE_DEFINITION",
+            "source": "SQL_SCHEMA_PGVECTOR",
+            "targetId": "q_skus",
+            "title": "q_skus",
+            "version": "V1"
+          },
+          {
+            "body": "一行一个当前商品，非成交历史；列类型 {category_id=bigint, created_at=timestamp(6) with time zone, id=bigint, name=character varying(120), product_code=character varying(40), status=character varying(20), updated_at=timestamp(6) with time zone}",
+            "entryId": "0ade02bd-0a89-3749-965b-0f5d9b53ad13",
+            "knowledgeType": "TABLE_DEFINITION",
+            "source": "SQL_SCHEMA_PGVECTOR",
+            "targetId": "q_products",
+            "title": "q_products",
+            "version": "V1"
+          },
+          {
+            "body": "一行一个订单SKU成交快照，历史分类优先本表；明细金额=unit_price*quantity；列类型 {category_id=bigint, category_name=character varying(100), order_id=bigint, product_code=character varying(40), product_id=bigint, product_name=character varying(120), quantity=integer, sku_code=character varying(40), sku_id=bigint, specification=character varying(300), unit_price=numeric(12,2)}",
+            "entryId": "b18c515b-523f-3efa-983f-259a75143ef7",
+            "knowledgeType": "TABLE_DEFINITION",
+            "source": "SQL_SCHEMA_PGVECTOR",
+            "targetId": "q_order_items",
+            "title": "q_order_items",
+            "version": "V1"
+          },
+          {
+            "body": "一行一个订单，金额关联明细前先聚合，状态为当前快照；列类型 {closed_at=timestamp(6) with time zone, close_reason=character varying(30), created_at=timestamp(6) with time zone, customer_id=bigint, id=bigint, order_number=character varying(50), order_status=character varying(30), paid_at=timestamp(6) with time zone, payment_expires_at=timestamp(6) with time zone, received_at=timestamp(6) with time zone, total_amount=numeric(12,2)}",
+            "entryId": "1b422523-0132-3d3f-b13d-01e3bf80ff53",
+            "knowledgeType": "TABLE_DEFINITION",
+            "source": "SQL_SCHEMA_PGVECTOR",
+            "targetId": "q_orders",
+            "title": "q_orders",
+            "version": "V1"
+          },
+          {
+            "body": "一行一个客户；注册时间未知为空，首购取成功支付，不读认证账号；列类型 {customer_code=character varying(40), customer_id=bigint, registered_at=timestamp(6) with time zone}",
+            "entryId": "331759e8-f740-3cde-b875-9173758a9bc5",
+            "knowledgeType": "TABLE_DEFINITION",
+            "source": "SQL_SCHEMA_PGVECTOR",
+            "targetId": "q_customers",
+            "title": "q_customers",
+            "version": "V1"
+          },
+          {
+            "body": "一行一个当前分类；列类型 {active=boolean, category_code=character varying(40), created_at=timestamp(6) with time zone, id=bigint, name=character varying(100), updated_at=timestamp(6) with time zone}",
+            "entryId": "84aaed30-b253-39ef-823b-0ac682da0ebf",
+            "knowledgeType": "TABLE_DEFINITION",
+            "source": "SQL_SCHEMA_PGVECTOR",
+            "targetId": "q_categories",
+            "title": "q_categories",
+            "version": "V1"
+          },
+          {
+            "body": "一行一次SKU变动，按sequence_no排序，OPENING之前不可还原历史库存；列类型 {id=bigint, movement_type=character varying(30), occurred_at=timestamp(6) with time zone, order_id=bigint, reason_code=character varying(40), reserved_after=integer, reserved_before=integer, reserved_delta=integer, sequence_no=bigint, sku_id=bigint, stock_after=integer, stock_before=integer, stock_delta=integer}",
+            "entryId": "7bd3e7fe-bd48-3020-8e37-73c6be8bd8cc",
+            "knowledgeType": "TABLE_DEFINITION",
+            "source": "SQL_SCHEMA_PGVECTOR",
+            "targetId": "q_inventory_movements",
+            "title": "q_inventory_movements",
+            "version": "V1"
+          },
+          {
+            "body": "一行一次支付尝试，LEGACY_IMPORT不参与尝试成功率，不能累计为实付；列类型 {amount=numeric(12,2), attempt_no=integer, completed_at=timestamp(6) with time zone, failure_code=character varying(40), id=bigint, order_id=bigint, requested_at=timestamp(6) with time zone, source=character varying(20), status=character varying(20)}",
+            "entryId": "f2f9857a-3efc-36b6-b19e-51b6df6014bd",
+            "knowledgeType": "TABLE_DEFINITION",
+            "source": "SQL_SCHEMA_PGVECTOR",
+            "targetId": "q_payment_attempts",
+            "title": "q_payment_attempts",
+            "version": "V1"
+          }
+        ],
+        "executionStatus": "EXECUTED",
+        "id": 33,
+        "intent": "BUSINESS",
+        "message": "查询成功，返回1行。",
+        "outputPreference": {
+          "returnSql": true,
+          "returnQueryResult": true,
+          "source": "DEFAULT"
+        },
+        "path": [
+          "loadContext",
+          "recognizeIntent",
+          "resolveTask",
+          "delegateSqlAgent",
+          "validateSql",
+          "executeQuery",
+          "composeAnswer",
+          "saveTurn"
+        ],
+        "pendingFields": [],
+        "protocolVersion": 1,
+        "question": "只看家居，按天展开",
+        "releaseVersion": "V1",
+        "retryOf": 26,
+        "runId": "f455fb6c-95be-4e7f-a3e8-50b20f2735fe",
+        "schemaVersion": "PG-S1",
+        "sql": "SELECT CAST(e.occurred_at AT TIME ZONE ? AS DATE) AS dimension, COALESCE(SUM(i.unit_price * i.quantity), 0) AS value FROM q_order_events e JOIN q_orders o ON o.id = e.order_id JOIN q_order_items i ON i.order_id = o.id WHERE e.event_type = ? AND e.occurred_at >= ? AND e.occurred_at < ? AND i.category_id = ? GROUP BY dimension ORDER BY dimension",
+        "sqlAsOf": "2026-12-12T04:00:00Z",
+        "sqlParameters": [
+          "Asia/Shanghai",
+          "PAYMENT",
+          "2026-12-08T16:00:00Z",
+          "2026-12-09T16:00:00Z",
+          1
+        ],
+        "sqlResult": {
+          "columns": [
+            {
+              "name": "dimension",
+              "type": "date",
+              "unit": null
+            },
+            {
+              "name": "value",
+              "type": "numeric",
+              "unit": "CNY"
+            }
+          ],
+          "rows": [
+            [
+              "2026-12-09",
+              "417.00"
+            ]
+          ],
+          "truncated": false,
+          "executedAt": "2026-12-21T03:13:30.077685221Z",
+          "durationMs": 41
+        },
+        "status": "QUERY"
+      },
+      "elapsedMs": 1887,
+      "retryOfPreserved": true,
+      "outputPreferencePreserved": true,
+      "actualAmount": "417.00",
+      "amountMatches": true
+    },
+    {
+      "originalTurnId": 30,
+      "expectedStatus": "QUERY",
+      "expectedAmount": 537,
+      "actual": {
+        "action": "QUERY",
+        "calculation": null,
+        "comparisonResult": null,
+        "conditions": {
+          "categoryId": null,
+          "compare": false,
+          "filters": [],
+          "groupBy": null,
+          "metric": "paidAmount",
+          "rangeEnd": "2026-12-09T16:00:00Z",
+          "rangeStart": "2026-12-08T16:00:00Z",
+          "skuId": null
+        },
+        "createdAt": "2026-12-21T03:13:31.537713Z",
+        "dashboard": null,
+        "durationMs": 1173,
+        "evidence": [],
+        "executionStatus": "EXECUTED",
+        "id": 34,
+        "intent": "BUSINESS",
+        "message": "查询成功。",
+        "outputPreference": {
+          "returnSql": false,
+          "returnQueryResult": true,
+          "source": "UI"
+        },
+        "path": [
+          "loadContext",
+          "recognizeIntent",
+          "resolveTask",
+          "delegateSqlAgent",
+          "validateSql",
+          "executeQuery",
+          "composeAnswer",
+          "saveTurn"
+        ],
+        "pendingFields": [],
+        "protocolVersion": 1,
+        "question": "2026年12月9日实付金额是多少？只返回查询结果。",
+        "releaseVersion": "V1",
+        "retryOf": 30,
+        "runId": "b2bee083-99f5-4fc0-a9f1-7f2c3ec94637",
+        "schemaVersion": "PG-S1",
+        "sqlAsOf": "2026-12-12T04:00:00Z",
+        "sqlResult": {
+          "columns": [
+            {
+              "name": "value",
+              "type": "numeric",
+              "unit": "CNY"
+            }
+          ],
+          "rows": [
+            [
+              "537.00"
+            ]
+          ],
+          "truncated": false,
+          "executedAt": "2026-12-21T03:13:31.497909455Z",
+          "durationMs": 26
+        },
+        "status": "QUERY"
+      },
+      "elapsedMs": 1245,
+      "retryOfPreserved": true,
+      "outputPreferencePreserved": true,
+      "actualAmount": "537.00",
+      "amountMatches": true,
+      "resultOnlyProjectionPassed": true
+    }
+  ]
+}

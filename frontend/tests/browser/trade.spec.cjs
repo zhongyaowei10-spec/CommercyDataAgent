@@ -9,11 +9,27 @@ async function signIn(page, area, username) {
   await page.getByLabel('用户名').fill(username);
   await page.getByLabel('密码').fill('CommerceDemo123!');
   await page.getByRole('button', { name: '登录', exact: true }).click();
+  await expect(page.getByRole('region', { name: area === 'shop' ? '选购商品' : '履约订单' })).toBeVisible();
+}
+
+async function prepareCart(page, quantities) {
+  // 交易场景通过真实接口准备数量；页面加购交互由目录及购物车用例单独覆盖。
+  const csrf = await (await page.request.get(base + '/api/auth/csrf')).json();
+  const headers = { [csrf.headerName]: csrf.token };
+  const existing = await (await page.request.get(base + '/api/customer/cart')).json();
+  for (const line of existing) {
+    expect((await page.request.delete(base + `/api/customer/cart/items/${line.id}?revision=${line.revision}`, { headers })).ok()).toBeTruthy();
+  }
+  for (const [skuId, quantity] of quantities) {
+    expect((await page.request.post(base + '/api/customer/cart', { headers, data: { skuId, quantity } })).ok()).toBeTruthy();
+  }
+  await page.reload();
+  await page.getByRole('button', { name: '购物车', exact: true }).click();
+  await page.getByRole('button', { name: '去结算' }).click();
 }
 
 async function checkout(page) {
-  await page.getByRole('spinbutton', { name: '棉麻收纳篮 数量' }).fill('2');
-  await page.getByRole('spinbutton', { name: '桌面充电线 数量' }).fill('1');
+  await prepareCart(page, [[1, 2], [2, 1]]);
   await fillAddress(page);
   await page.getByRole('button', { name: '提交订单' }).click();
   const detail = page.getByRole('region', { name: '订单详情' });
@@ -40,17 +56,16 @@ test('SHOP-01 顾客购买两种 SKU 并查看 ¥318 待支付订单', async ({ 
 
 test('SHOP-02 选中的商品售罄后还能提交其余商品', async ({ page, browser }) => {
   await signIn(page, 'shop', 'customer-a');
-  await page.getByRole('spinbutton', { name: '棉麻收纳篮 数量' }).fill('2');
-  const digital = page.getByRole('spinbutton', { name: '桌面充电线 数量' });
-  await digital.fill('1');
-  const available = await digital.getAttribute('max');
+  await prepareCart(page, [[1, 2], [2, 1]]);
+  const product = await (await page.request.get(base + '/api/public/catalog/products/2')).json();
+  const available = product.skus.find(sku => sku.skuId === 2).availableQuantity;
   await fillAddress(page);
 
   const second = await browser.newContext();
   try {
     const otherShop = await second.newPage();
     await signIn(otherShop, 'shop', 'customer-b');
-    await otherShop.getByRole('spinbutton', { name: '桌面充电线 数量' }).fill(available);
+    await prepareCart(otherShop, [[2, available]]);
     await fillAddress(otherShop);
     await otherShop.getByRole('button', { name: '提交订单' }).click();
     const otherOrder = otherShop.getByRole('region', { name: '订单详情' });

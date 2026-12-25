@@ -10,12 +10,12 @@ import org.apache.ibatis.annotations.*;
 public interface EvaluationRunMapper {
     String COLUMNS = "id,dataset_version_id AS datasetVersionId,mode,status,quality_status AS qualityStatus,"
             + "baseline_id AS baselineId,baseline_hash AS baselineHash,as_of AS asOf,config_json AS configJson,"
-            + "requested_by AS requestedBy,claim_token AS claimToken,lease_until AS leaseUntil,created_at AS createdAt";
+            + "requested_by AS requestedBy,claim_token AS claimToken,lease_until AS leaseUntil,trace_id AS traceId,created_at AS createdAt";
 
     @Select("SELECT " + COLUMNS + " FROM evaluation_runs WHERE id=#{id} FOR UPDATE")
     EvaluationRun lock(@Param("id") long id);
 
-    @Insert("INSERT INTO evaluation_runs (dataset_version_id, mode, status, quality_status, baseline_id, baseline_hash, as_of, config_json, requested_by, claim_token, lease_until) VALUES (#{datasetVersionId}, #{mode}, #{status}, #{qualityStatus}, #{baselineId}, #{baselineHash}, #{asOf}, #{configJson}, #{requestedBy}, #{claimToken}, #{leaseUntil})")
+    @Insert("INSERT INTO evaluation_runs (dataset_version_id, mode, status, quality_status, baseline_id, baseline_hash, as_of, config_json, requested_by, claim_token, lease_until, trace_id) VALUES (#{datasetVersionId}, #{mode}, #{status}, #{qualityStatus}, #{baselineId}, #{baselineHash}, #{asOf}, CAST(#{configJson,jdbcType=VARCHAR} AS jsonb), #{requestedBy}, #{claimToken}, #{leaseUntil}, #{traceId})")
     @Options(useGeneratedKeys = true, keyProperty = "id")
     int insert(EvaluationRun value);
 

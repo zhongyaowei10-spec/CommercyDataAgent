@@ -75,7 +75,7 @@ public final class EvaluationResultComparison {
     private static final Pattern PARAMETER_TOKEN = Pattern.compile("^__EVAL_PARAM_(\\d+)__$");
     private static final Set<String> NUMBER_TYPES = Set.of(
             "NEWDECIMAL", "DECIMAL", "NUMERIC", "TINY", "SHORT", "LONG", "LONGLONG", "INT24", "TINYINT",
-            "SMALLINT", "INT", "INTEGER", "MEDIUMINT", "BIGINT", "FLOAT", "DOUBLE", "BIT", "BOOLEAN");
+            "SMALLINT", "INT", "INTEGER", "MEDIUMINT", "BIGINT", "FLOAT", "DOUBLE", "BIT", "BOOLEAN", "INT2", "INT4", "INT8", "FLOAT4", "FLOAT8", "BOOL");
     private static final Set<String> STRING_TYPES = Set.of("VAR_STRING", "STRING", "VARCHAR", "CHAR", "ENUM", "SET", "BLOB", "TEXT");
 
     public EvaluationComparisonResult compare(EvaluationReferenceContract expected, SqlResult actual) {

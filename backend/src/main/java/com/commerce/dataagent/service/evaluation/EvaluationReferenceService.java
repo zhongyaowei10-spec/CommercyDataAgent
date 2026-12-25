@@ -107,6 +107,7 @@ public class EvaluationReferenceService {
             }
             List<Map<String, Object>> rawRows;
             try {
+                runtime.validateReference(contract.getSql(),contract.getParameters(),context.getRuleVersion());
                 rawRows = runtime.referenceQuery(contract.getSql(), contract.getParameters());
             } catch (RuntimeException failure) {
                 if (isTimeout(failure)) {
@@ -148,6 +149,10 @@ public class EvaluationReferenceService {
     }
 
     private boolean baselineMatches(EvaluationRunContext context, JsonNode definition) {
+        if ((definition.has("dialect") && !context.getDialect().equals(definition.path("dialect").asText()))
+                || (definition.has("seedVersion") && !context.getSeedVersion().equals(definition.path("seedVersion").asText()))) {
+            return false;
+        }
         JsonNode baseline = definition.get("baseline");
         if (baseline == null || !baseline.isObject()) {
             return false;
@@ -245,6 +250,7 @@ public class EvaluationReferenceService {
         Throwable current = failure;
         int depth = 0;
         while (current != null && depth < 20) {
+            if(current instanceof java.sql.SQLException sql && ("57014".equals(sql.getSQLState()) || "55P03".equals(sql.getSQLState()))) { return true; }
             if (current instanceof SQLTimeoutException) {
                 return true;
             }

@@ -8,4 +8,7 @@ public interface DatabaseHealthMapper {
 
     @Select("SELECT 1")
     int ping();
+
+    @Select("SELECT extversion FROM pg_catalog.pg_extension WHERE extname='vector'")
+    String vectorVersion();
 }

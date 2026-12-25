@@ -15,6 +15,10 @@ public final class OrderFailure extends ErrorResponseException {
         return new OrderFailure(HttpStatus.NOT_FOUND, "订单不存在。");
     }
 
+    public static OrderFailure missing(String detail) {
+        return new OrderFailure(HttpStatus.NOT_FOUND, detail);
+    }
+
     public static OrderFailure invalid(String detail) {
         return new OrderFailure(HttpStatus.BAD_REQUEST, detail);
     }

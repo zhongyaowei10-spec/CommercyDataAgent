@@ -19,6 +19,7 @@ public final class EvaluationEvidenceRecorder {
             EvaluationRetrievedHit hit = new EvaluationRetrievedHit();
             hit.setRank(i+1); hit.setEntryId(candidate.getEntryId()); hit.setVersion(candidate.getVersion());
             hit.setScore(candidate.getScore());
+            hit.setDistance(candidate.getDistance());hit.setSpaceId(candidate.getSpaceId());
             KnowledgeEntry entry = allowed.get(candidate.getEntryId());
             if (!version.equals(candidate.getVersion())) {
                 hit.setReason("WRONG_VERSION");

@@ -52,14 +52,15 @@ public final class SqlFilterPolicy {
     }
     private static void table(FromItem item,Map<String,String> aliases) {
         if(!(item instanceof Table table)){throw new IllegalArgumentException("筛选来源不受支持。");}
-        aliases.put(table.getAlias()==null ? table.getName() : table.getAlias().getName(),table.getName());
+        aliases.put(SqlIdentifiers.identifier(table.getAlias()==null ? table.getName() : table.getAlias().getName()),SqlIdentifiers.identifier(table.getName()));
     }
     private static String field(Expression expression,Map<String,String> aliases) {
         if(!(expression instanceof Column column)){throw new IllegalArgumentException("筛选列无效。");}
         String table=column.getTable()==null ? null : column.getTable().getName();
+        if(table!=null){table=SqlIdentifiers.identifier(table);}
         if(table==null && aliases.size()==1){table=aliases.keySet().iterator().next();}
         if(!aliases.containsKey(table)){throw new IllegalArgumentException("筛选列歧义。");}
-        return aliases.get(table)+"."+column.getColumnName();
+        return aliases.get(table)+"."+SqlIdentifiers.identifier(column.getColumnName());
     }
     private static Object value(Expression expression,List<Object> parameters) {
         if(!(expression instanceof JdbcParameter parameter) || parameter.getIndex()==null){throw new IllegalArgumentException("筛选值必须绑定。");}

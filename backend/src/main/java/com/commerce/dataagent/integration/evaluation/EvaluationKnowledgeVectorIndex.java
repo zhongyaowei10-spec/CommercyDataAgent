@@ -1,13 +1,16 @@
 package com.commerce.dataagent.integration.evaluation;
+
 import com.commerce.dataagent.integration.vector.KnowledgeVectorIndex;
 import com.commerce.dataagent.integration.embedding.KnowledgeEmbeddingModel;
-import io.milvus.client.MilvusServiceClient;
+import com.commerce.dataagent.mapper.vector.PgVectorMapper;
 
-/** 独立集合避免同名V1跨基线或线上重建相互覆盖。 */
+/** 评测 namespace 与普通线上知识严格分离。 */
 public final class EvaluationKnowledgeVectorIndex extends KnowledgeVectorIndex {
     private final String namespace;
-    public EvaluationKnowledgeVectorIndex(MilvusServiceClient client,KnowledgeEmbeddingModel embedding,String namespace) {
-        super(client,embedding);this.namespace=namespace;
+    public EvaluationKnowledgeVectorIndex(PgVectorMapper mapper,KnowledgeEmbeddingModel embedding,String namespace) {
+        super(mapper,embedding);
+        if(namespace==null || !namespace.matches("[a-z0-9_]{1,64}")) { throw new IllegalArgumentException("评测命名空间无效。"); }
+        this.namespace="eval_"+namespace;
     }
-    @Override public String collectionName() { return "eval_"+namespace+"_"+super.collectionName(); }
+    @Override protected String namespace() { return namespace; }
 }

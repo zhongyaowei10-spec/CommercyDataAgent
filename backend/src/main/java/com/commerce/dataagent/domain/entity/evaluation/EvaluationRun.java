@@ -18,5 +18,6 @@ public class EvaluationRun {
     private String requestedBy;
     private String claimToken;
     private Instant leaseUntil;
+    private String traceId;
     private Instant createdAt;
 }

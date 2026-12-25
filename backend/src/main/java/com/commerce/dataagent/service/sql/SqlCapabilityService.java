@@ -27,5 +27,10 @@ public class SqlCapabilityService {
     public void prepareRelease(String candidate,String current) {
         catalogMapper.bind(candidate,current);indexes.prepare(candidate);
     }
+    /** 发布复核仅访问本地目录与向量摘要，可在短事务中执行。 */
+    public com.commerce.dataagent.domain.dto.sql.SqlCatalogSnapshot verifyRelease(String version) {
+        com.commerce.dataagent.domain.dto.sql.SqlCatalogSnapshot snapshot=catalogs.snapshot(version);
+        catalogs.verifyPhysical(snapshot); indexes.verifyIntegrity(snapshot); return snapshot;
+    }
 
 }

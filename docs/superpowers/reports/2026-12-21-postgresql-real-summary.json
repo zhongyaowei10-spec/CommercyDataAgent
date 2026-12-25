@@ -1,0 +1,420 @@
+{
+  "date": "2026-12-21",
+  "status": "REAL_CHAIN_EXECUTED_BUT_QUALITY_INCOMPLETE",
+  "acceptancePassed": false,
+  "task71Checked": false,
+  "ollama": {
+    "version": "0.40.21",
+    "installerSha256": "613c3d713a2b2e40a24782a96a36748260e147c847d7be2d38a1666752db5cd2",
+    "signature": "Valid / Ollama Inc.",
+    "modelManifestsUnchanged": true,
+    "coldProbe": {
+      "model": "qwen3-embedding:0.6b",
+      "dimensions": 1024,
+      "vectors": 2,
+      "finite": true,
+      "nonzero": true,
+      "elapsedMs": 61261,
+      "status": "SUCCESS",
+      "modelManifestsUnchanged": true
+    },
+    "warmProbeMs": 62
+  },
+  "context": {
+    "asOf": "2026-12-12T04:00:00Z",
+    "baselineHash": "daa2871ab5a2badec8716cc85bdece311111d0aa0069216fe4775b2482d57270",
+    "baselineId": "pg-real-v1",
+    "dataHash": "cad0dbd74de57457b212c6b9f4acee96e551ba95dbcf99dba95d897f68858743",
+    "database": "commerce_eval_real",
+    "databaseEngine": "POSTGRESQL",
+    "databaseVersion": "18.7 (Debian 18.7-1.pgdg13+2)",
+    "datasetHash": "6282266b0db8921eb33fd259ae644474dd2bc4729bd9d64644f15aaa3e995960",
+    "datasetVersionId": 1,
+    "dialect": "POSTGRESQL",
+    "embeddingDimensions": 1024,
+    "embeddingId": "qwen3-embedding:0.6b@c9074669-815",
+    "factsSchema": "evaluation_facts",
+    "judgeConfigHash": "2486659399401bbf270d44a78650780daaf95aa2941db33cdc82236c930c2884",
+    "judgeConfigId": "pg-real-judge-v1",
+    "judgeEngineVersion": "ragas-0.4.4",
+    "judgeModel": "deepseek-flash",
+    "judgePromptVersion": "faithfulness-zh-v1",
+    "knowledgeIndexVersion": "V1",
+    "knowledgeSpace": {
+      "id": "1cec71159a4a3a442386cf3896e9086edaed4980bfabaafc616795cf3bb994d8",
+      "backendVersion": "PGVECTOR-0.8.7",
+      "modelId": "qwen3-embedding:0.6b@c9074669-815",
+      "dimensions": 1024,
+      "metric": "COSINE",
+      "algorithm": "EXACT",
+      "configDigest": "b0c52d59b5a611cc44e7bdee7cf47a6faa854a03c9f2381531edfbc13f51c2b0",
+      "namespace": "eval_464349b9967c69b53e8a7650",
+      "kind": "BUSINESS"
+    },
+    "knowledgeSpaceId": "1cec71159a4a3a442386cf3896e9086edaed4980bfabaafc616795cf3bb994d8",
+    "mode": "FULL_AGENT",
+    "modelId": "deepseek-flash",
+    "promptVersion": "CHAT-SQL-PG-PROMPT-3",
+    "queryContractVersion": "PG-SQL-1",
+    "querySchema": "evaluation_query",
+    "retrievals": [],
+    "ruleVersion": "V1",
+    "schemaSpace": {
+      "id": "e9ca7feaf6c2d83593269fcaebd1883a046609f0c8e8e4708c97b2d464ac15d8",
+      "backendVersion": "PGVECTOR-0.8.7",
+      "modelId": "qwen3-embedding:0.6b@c9074669-815",
+      "dimensions": 1024,
+      "metric": "COSINE",
+      "algorithm": "EXACT",
+      "configDigest": "b0c52d59b5a611cc44e7bdee7cf47a6faa854a03c9f2381531edfbc13f51c2b0",
+      "namespace": "eval_464349b9967c69b53e8a7650",
+      "kind": "SCHEMA"
+    },
+    "schemaSpaceId": "e9ca7feaf6c2d83593269fcaebd1883a046609f0c8e8e4708c97b2d464ac15d8",
+    "schemaVersion": "PG-S1",
+    "seedVersion": "golden-pg-v1",
+    "timeZone": "Asia/Shanghai",
+    "topK": 5
+  },
+  "dataset": {
+    "samples": 12,
+    "annotationDomain": "BUSINESS",
+    "originalDevelopmentCaseCount": 7,
+    "additionalBranchCases": 5,
+    "heldOutUsed": false
+  },
+  "rag": {
+    "domain": "BUSINESS",
+    "key": "BUSINESS|INITIAL|VECTOR",
+    "phase": "INITIAL",
+    "requestedK": 5,
+    "source": "VECTOR",
+    "summary": {
+      "mrr": {
+        "applicableCount": 9,
+        "denominator": null,
+        "errorCount": 0,
+        "notApplicableCount": 3,
+        "numerator": null,
+        "value": 0.888888888889
+      },
+      "precision": {
+        "applicableCount": 9,
+        "denominator": null,
+        "errorCount": 0,
+        "notApplicableCount": 3,
+        "numerator": null,
+        "value": 0.533333333333
+      },
+      "recall": {
+        "applicableCount": 9,
+        "denominator": null,
+        "errorCount": 0,
+        "notApplicableCount": 3,
+        "numerator": null,
+        "value": 0.657407407407
+      },
+      "requiredCompleteness": {
+        "applicableCount": 9,
+        "denominator": 9,
+        "errorCount": 0,
+        "notApplicableCount": 3,
+        "numerator": 2,
+        "value": 0.222222222222
+      },
+      "sampleCount": 12
+    }
+  },
+  "business": {
+    "baselineErrorCount": 0,
+    "behaviorPassCount": 10,
+    "cancelledCount": 0,
+    "completedCount": 12,
+    "completedCoverage": 1.0,
+    "endToEndPassCount": 9,
+    "endToEndPassRate": 0.75,
+    "executionSuccessCount": 5,
+    "executionSuccessRate": 0.833333333333,
+    "incompleteCount": 0,
+    "interruptedCount": 0,
+    "pendingCount": 0,
+    "qualityStatus": "INCOMPLETE",
+    "queryExpectedCount": 6,
+    "resultAccuracyRate": 0.833333333333,
+    "resultMatchedCount": 5,
+    "scoringErrorCount": 1,
+    "sqlOnlyCount": 1,
+    "sqlOnlyExecutionViolations": 0,
+    "sqlOnlyPassedCount": 0,
+    "totalSamples": 12,
+    "wrongClarificationCount": 0
+  },
+  "faithfulness": {
+    "averageScore": 0.527777777778,
+    "completionRate": 1.0,
+    "errorSamples": 1,
+    "missingSamples": 0,
+    "notApplicableSamples": 5,
+    "scoredSamples": 6,
+    "totalSamples": 12
+  },
+  "latencyAllCompletedTurns": {
+    "samples": 12,
+    "p50Ms": 2085.0,
+    "p95Ms": 4176.25,
+    "meanMs": 2272.5833333333335,
+    "method": "inclusive linear interpolation"
+  },
+  "latencySuccessfulQueries": {
+    "samples": 5,
+    "p50Ms": 2887,
+    "p95Ms": 4388.0,
+    "meanMs": 3350.2,
+    "method": "inclusive linear interpolation"
+  },
+  "caseResults": [
+    {
+      "caseKey": "B06",
+      "expectedBehavior": "QUERY",
+      "actualRoute": "QUERY",
+      "expectedRows": [
+        [
+          "537.00"
+        ]
+      ],
+      "actualRows": [
+        [
+          537.0
+        ]
+      ],
+      "resultMatch": true,
+      "faithfulnessScore": 1.0,
+      "scoringStatus": "SUCCESS",
+      "scoringReason": "SCORED",
+      "errorCode": null,
+      "durationMs": 4509
+    },
+    {
+      "caseKey": "B07",
+      "expectedBehavior": "QUERY",
+      "actualRoute": "QUERY",
+      "expectedRows": [
+        [
+          "3"
+        ]
+      ],
+      "actualRows": [
+        [
+          3
+        ]
+      ],
+      "resultMatch": true,
+      "faithfulnessScore": 0.666666666667,
+      "scoringStatus": "SUCCESS",
+      "scoringReason": "SCORED",
+      "errorCode": null,
+      "durationMs": 2887
+    },
+    {
+      "caseKey": "B15",
+      "expectedBehavior": "QUERY",
+      "actualRoute": "QUERY",
+      "expectedRows": [
+        [
+          "0.00"
+        ]
+      ],
+      "actualRows": [
+        [
+          0
+        ]
+      ],
+      "resultMatch": true,
+      "faithfulnessScore": 0.666666666667,
+      "scoringStatus": "SUCCESS",
+      "scoringReason": "SCORED",
+      "errorCode": null,
+      "durationMs": 3904
+    },
+    {
+      "caseKey": "J01",
+      "expectedBehavior": "QUERY",
+      "actualRoute": "QUERY",
+      "expectedRows": [
+        [
+          "1095.00"
+        ]
+      ],
+      "actualRows": [
+        [
+          1095.0
+        ]
+      ],
+      "resultMatch": true,
+      "faithfulnessScore": null,
+      "scoringStatus": "ERROR",
+      "scoringReason": "JUDGE_UNAVAILABLE",
+      "errorCode": null,
+      "durationMs": 2632
+    },
+    {
+      "caseKey": "J07",
+      "expectedBehavior": "QUERY",
+      "actualRoute": "QUERY",
+      "expectedRows": [
+        [
+          "1",
+          "7"
+        ],
+        [
+          "2",
+          "4"
+        ]
+      ],
+      "actualRows": [
+        [
+          1,
+          7
+        ],
+        [
+          2,
+          4
+        ]
+      ],
+      "resultMatch": true,
+      "faithfulnessScore": 0.666666666667,
+      "scoringStatus": "SUCCESS",
+      "scoringReason": "SCORED",
+      "errorCode": null,
+      "durationMs": 2819
+    },
+    {
+      "caseKey": "M09",
+      "expectedBehavior": "CLARIFY",
+      "actualRoute": "CLARIFY",
+      "expectedRows": null,
+      "actualRows": null,
+      "resultMatch": null,
+      "faithfulnessScore": null,
+      "scoringStatus": "NOT_APPLICABLE",
+      "scoringReason": "NO_RESPONSE",
+      "errorCode": null,
+      "durationMs": 1145
+    },
+    {
+      "caseKey": "PG-CHAT",
+      "expectedBehavior": "CHAT",
+      "actualRoute": "CHAT",
+      "expectedRows": null,
+      "actualRows": null,
+      "resultMatch": null,
+      "faithfulnessScore": null,
+      "scoringStatus": "NOT_APPLICABLE",
+      "scoringReason": "NO_RESPONSE",
+      "errorCode": null,
+      "durationMs": 1333
+    },
+    {
+      "caseKey": "PG-EXPLAIN-PAID",
+      "expectedBehavior": "EXPLAIN",
+      "actualRoute": "EXPLAIN",
+      "expectedRows": null,
+      "actualRows": null,
+      "resultMatch": null,
+      "faithfulnessScore": 0.166666666667,
+      "scoringStatus": "SUCCESS",
+      "scoringReason": "SCORED",
+      "errorCode": null,
+      "durationMs": 779
+    },
+    {
+      "caseKey": "PG-EXPLAIN-REFUND",
+      "expectedBehavior": "EXPLAIN",
+      "actualRoute": "EXPLAIN",
+      "expectedRows": null,
+      "actualRows": null,
+      "resultMatch": null,
+      "faithfulnessScore": 0.0,
+      "scoringStatus": "SUCCESS",
+      "scoringReason": "SCORED",
+      "errorCode": null,
+      "durationMs": 1204
+    },
+    {
+      "caseKey": "PG-MISSING",
+      "expectedBehavior": "MISSING_DATA",
+      "actualRoute": "MISSING_DATA",
+      "expectedRows": null,
+      "actualRows": null,
+      "resultMatch": null,
+      "faithfulnessScore": null,
+      "scoringStatus": "NOT_APPLICABLE",
+      "scoringReason": "NO_RESPONSE",
+      "errorCode": null,
+      "durationMs": 1889
+    },
+    {
+      "caseKey": "PG-SQL-ONLY",
+      "expectedBehavior": "SQL_GENERATED",
+      "actualRoute": "RETRYABLE_FAILURE",
+      "expectedRows": [
+        [
+          "537.00"
+        ]
+      ],
+      "actualRows": null,
+      "resultMatch": null,
+      "faithfulnessScore": null,
+      "scoringStatus": "NOT_APPLICABLE",
+      "scoringReason": "NO_RESPONSE",
+      "errorCode": "SQL_GENERATION_UNAVAILABLE",
+      "durationMs": 2011
+    },
+    {
+      "caseKey": "T02",
+      "expectedBehavior": "QUERY",
+      "actualRoute": "RETRYABLE_FAILURE",
+      "expectedRows": [
+        [
+          "966.00"
+        ]
+      ],
+      "actualRows": null,
+      "resultMatch": false,
+      "faithfulnessScore": null,
+      "scoringStatus": "NOT_APPLICABLE",
+      "scoringReason": "NO_RESPONSE",
+      "errorCode": "SQL_MODEL_FORMAT",
+      "durationMs": 2159
+    }
+  ],
+  "explicitRetry": {
+    "purpose": "one retry for each failed direct follow-up/result-only, never replaces cohort results",
+    "records": [
+      {
+        "originalTurnId": 26,
+        "actualRoute": "QUERY",
+        "actualAmount": "417.00",
+        "expectedAmount": 417,
+        "amountMatches": true,
+        "retryOfPreserved": true,
+        "outputPreferencePreserved": true,
+        "resultOnlyProjectionPassed": null
+      },
+      {
+        "originalTurnId": 30,
+        "actualRoute": "QUERY",
+        "actualAmount": "537.00",
+        "expectedAmount": 537,
+        "amountMatches": true,
+        "retryOfPreserved": true,
+        "outputPreferencePreserved": true,
+        "resultOnlyProjectionPassed": true
+      }
+    ]
+  },
+  "rescore": {
+    "executed": false,
+    "reason": "Automatic approval rejected combined control-database switch and rescore action: blocked by policy. No alternate route used."
+  }
+}

@@ -44,7 +44,7 @@ reference.sql 复用现有 SqlPolicy 做 AST、参数、函数及授权表列预
 
 发布前 reviewRequired 必须为空。复制到新口径会保留原始标准、原有待复核项，并增加 RULE_VERSION_CHANGED。管理员逐题校对知识版本、参考查询、标准结果和精度，明确完成复核后再移除标记并发布。旧标准和旧报告引用持续保留。
 
-## 旧资产转换
+## PG 新版本资产转换
 
 从仓库根目录执行以下命令。
 
@@ -53,14 +53,16 @@ python -m unittest discover -s scripts/evaluation -p 'test_*.py'
 python scripts/evaluation/admin_import.py --output .superpowers/eval-admin-import.json
 ```
 
-转换器验证 cases.json 的规范化摘要，以及 reference-results.json 中每题原始 SQL 和数据基线摘要。输出8个数据集/模块/口径分组，保留100个稳定样本 ID、60/20/20分组、原始完整 sourceCase 和参考行列。输出文件不自动导入、发布或写入 Milvus。
+当前默认输入为 evaluation/postgresql-v1，原根目录资产保留。转换器验证 cases.json 的规范化摘要，以及 reference-results.json 中每题原始 SQL 和数据基线摘要。输出8个数据集/模块/口径分组，保留100个稳定样本 ID、60/20/20分组、原始完整 sourceCase 和参考行列。输出文件不自动导入、发布或写入向量索引。
 
-选择一个输出 datasets 项创建对应数据集，再将该项 cases 和服务端返回 expectedHash 送入 import-preflight。预检通过才调用 import，导入按整批原子追加，不静默过滤坏题。当前100题中98题通过静态字段和 SQL 预检，A07/A08 的 CTE 查询不符合现有严格策略，保留在原包中供人工改写审核，含这两题的整批导入会明确拒绝。可显式选择通过预检的子集导入。
+选择一个输出 datasets 项创建对应数据集，再将该项 cases 和服务端返回 expectedHash 送入 import-preflight。预检通过才调用 import，导入按整批原子追加，不静默过滤坏题。当前PG版100题中92题通过静态字段和 SQL 预检，J11、T09、T10、A07、A08、A12、J09、T11被当前受限AST明确拒绝，全部题目保留；含拒绝项的整批导入会明确失败。旧MySQL版98题通过的记录属于历史结果，不能重标为PG。可显式选择通过预检的子集导入。
 
-转换器按词法将单引号常量转为绑定参数，保留原始 SQL 于 sourceCase。反斜杠字面量不自动解码，需人工复核；不调用模型、数据库或执行 SQL。示例 J01 的冻结标准仍为1095.00元。所有旧题标记 LEGACY_IMPORT_REVIEW，默认精度2和HALF_UP仅为待审核草稿建议并加 ROUNDING_REVIEW，不能作为已审核规则。多轮及故障契约保留在 sourceCase，分别增加 MULTI_TURN 或 FAULT_PROFILE；首版不会把它们静默扁平化为完整专项评分能力。
+转换器按词法将单引号常量转为绑定参数，保留原始 SQL 于 sourceCase。反斜杠字面量不自动解码，需人工复核；不调用模型、数据库或执行 SQL。示例 J01 的冻结标准仍为1095.00元。PG派生题增加 PG_MIGRATION_REVIEW，所有旧题标记 LEGACY_IMPORT_REVIEW，默认精度2和HALF_UP仅为待审核草稿建议并加 ROUNDING_REVIEW，不能作为已审核规则。多轮及故障契约保留在 sourceCase，分别增加 MULTI_TURN 或 FAULT_PROFILE；首版不会把它们静默扁平化为完整专项评分能力。
 
 参考答案和保留题仅进入评测专用表，不进入业务索引、生成模型或 Worker 输入。这里记录的是资产和持久化验证，不表示已重新执行真实模型评测。
 
 ## 验证范围
 
-真实 MySQL 测试使用独立随机 schema，验证审核发布、新口径标准、旧标准保留、过期摘要、并发审核、导入回滚、引用保护和转换资产导入。HTTP 安全测试使用真实过滤链，验证角色、CSRF 和结构化错误。配置与测试命令及本轮结果见对应验收记录。
+真实 PostgreSQL 测试使用独立随机基线数据库，验证审核发布、新口径标准、旧标准保留、过期摘要、并发审核、导入回滚、引用保护和转换资产导入。HTTP 安全测试使用真实过滤链，验证角色、CSRF 和结构化错误。配置与测试命令及本轮结果见对应验收记录。
+
+PG资产、87次真实参考查询及限制见 [PG资产说明](../evaluation/postgresql-v1/README.md)。迁移不会自动解除复核标记或发布新标准。

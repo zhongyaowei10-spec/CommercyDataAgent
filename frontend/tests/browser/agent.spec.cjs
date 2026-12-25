@@ -6,12 +6,8 @@ const base = process.env.COMMERCE_TEST_URL ?? 'http://127.0.0.1:18089';
 const project = process.env.COMMERCE_TEST_PROJECT ?? 'commerce-dataagent-task5-test';
 const fixture = 'AGT-BROWSER-' + randomUUID().replaceAll('-', '');
 test.use({ channel: process.env.COMMERCE_BROWSER_CHANNEL || undefined });
-function sql(statement) {
-  if (!project.endsWith('-test')) throw new Error('Use an isolated test project.');
-  return execFileSync('docker', ['compose', '-p', project, 'exec', '-T', 'mysql', 'sh', '-c',
-    'MYSQL_PWD="$MYSQL_PASSWORD" mysql --default-character-set=utf8mb4 -N -u "$MYSQL_USER" "$MYSQL_DATABASE"'],
-    { cwd: path.resolve(__dirname, '../../..'), input: statement, encoding: 'utf8' }).trim();
-}
+const pgSmokeSql = require('../support/pg-smoke.cjs');
+function sql(statement) { return pgSmokeSql(project, statement); }
 async function login(page, name = 'operator-a') {
   await page.goto(base + '/admin/');
   await page.getByLabel('用户名').fill(name);
@@ -28,13 +24,12 @@ async function ask(page, question) {
   await expect(article).toBeVisible();
   return { article, result };
 }
-test.beforeAll(() => sql(`SET time_zone='+00:00';
+test.beforeAll(() => sql(`SET TIME ZONE 'UTC';
   INSERT INTO orders(order_number,customer_id,order_status,total_amount,created_at)
     VALUES('${fixture}',1,'PENDING_SHIPMENT',318,'2026-12-08 15:55:00');
-  SET @id=LAST_INSERT_ID();
-  INSERT INTO order_items(order_id,sku_id,sku_code,product_name,category_id,category_name,unit_price,quantity)
-    VALUES(@id,1,'HOME-01','棉麻收纳篮',1,'家居',129,2),(@id,2,'DIGITAL-01','桌面充电线',2,'数码',60,1);
-  INSERT INTO order_events(order_id,event_type,amount,occurred_at) VALUES(@id,'PAYMENT',318,'2026-12-08 16:05:00');`));
+  INSERT INTO order_items(order_id,sku_id,sku_code,product_name,category_id,category_name,unit_price,quantity,product_id,product_code)
+    VALUES((SELECT id FROM orders WHERE order_number='${fixture}'),1,'HOME-01','棉麻收纳篮',1,'家居',129,2,1,'HOME'),((SELECT id FROM orders WHERE order_number='${fixture}'),2,'DIGITAL-01','桌面充电线',2,'数码',60,1,2,'DIGITAL');
+  INSERT INTO order_events(order_id,event_type,amount,occurred_at) VALUES((SELECT id FROM orders WHERE order_number='${fixture}'),'PAYMENT',318,'2026-12-08 16:05:00');`));
 test.afterAll(() => sql(`DELETE FROM orders WHERE order_number='${fixture}'`));
 
 test('AGT-01/02/03/05/10 看板继承、澄清、追问和历史快照', async ({ page }) => {
@@ -102,14 +97,13 @@ test('AUTH-03 会话和后台入口按身份隔离', async ({ page, browser }) =
   await other.close();
 });
 
-test('AGT-08 真实 Milvus 中断时仅唯一精确别名可以降级查数', async ({ page }) => {
+test('AGT-08 PG向量读取失败时仅唯一精确别名可以降级查数', async ({ page }) => {
   test.setTimeout(90000);
   await login(page);
   await page.getByRole('button', { name: '经营问数', exact: true }).click();
   await expect(page.getByLabel('经营问题')).toBeVisible();
   if (!project.endsWith('-test')) throw new Error('Use an isolated test project.');
-  const container = project + '-milvus-1';
-  execFileSync('docker', ['pause', container]);
+  sql('REVOKE SELECT ON knowledge.vectors_64 FROM commerce_app');
   try {
     const exact = await ask(page, '2026-12-09 付款金额');
     expect(exact.result.status).toBe('QUERY');
@@ -119,14 +113,6 @@ test('AGT-08 真实 Milvus 中断时仅唯一精确别名可以降级查数', as
     expect(semantic.result.status).toBe('RETRYABLE_FAILURE');
     expect(semantic.result.dashboard).toBeNull();
   } finally {
-    execFileSync('docker', ['unpause', container]);
-    // 暂停可能使嵌入式 etcd 的租约过期，重启确保隔离环境恢复。
-    execFileSync('docker', ['restart', container]);
-    // 重启后等待健康检查通过，避免后续用例在 Milvus 尚未就绪时检索失败。
-    for (let attempt = 0; attempt < 120; attempt++) {
-      const status = execFileSync('docker', ['inspect', '-f', '{{.State.Health.Status}}', container], { encoding: 'utf8' }).trim();
-      if (status === 'healthy') break;
-      await new Promise(resolve => setTimeout(resolve, 1000));
-    }
+    sql('GRANT SELECT ON knowledge.vectors_64 TO commerce_app');
   }
 });

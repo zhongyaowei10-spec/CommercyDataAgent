@@ -93,6 +93,7 @@ public class ReleaseActivationService {
         int visible;
         Map<String, String> reconciliation;
         try {
+            index.verifyIntegrity(build, entries);
             visible = verifyVisible(build, questions.isEmpty() ? List.of(entries.getFirst()) : questions);
             if (sql!=null) { sql.prepareRelease(version,current); }
             verifyQuestions(version, questions);
@@ -108,7 +109,13 @@ public class ReleaseActivationService {
             recordFailure(version, reason);
             throw AnalyticsFailure.unavailable(reason);
         }
-        switchTo(version, username);
+        try {
+            com.commerce.dataagent.domain.dto.sql.SqlCatalogSnapshot verifiedCatalog = sql == null ? null : sql.verifyRelease(version);
+            switchTo(build, current, username, verifiedCatalog);
+        } catch (RuntimeException changed) {
+            recordFailure(version, "发布期间候选、目录或生效指针已变化，发布已取消。");
+            throw changed;
+        }
         return view(knowledge.build(version), version, questions.size(), visible, reconciliation);
     }
 
@@ -176,16 +183,32 @@ public class ReleaseActivationService {
         return result;
     }
 
-    private void switchTo(String version, String username) {
+    private void switchTo(KnowledgeBuildPO verified, String expectedActive, String username,
+                          com.commerce.dataagent.domain.dto.sql.SqlCatalogSnapshot verifiedCatalog) {
+        String version = verified.getVersion();
         Long adminId = knowledge.adminId(username);
         if (adminId == null) {
             throw new AccessDeniedException("管理员身份已失效。");
         }
         transaction.executeWithoutResult(status -> {
-            analytics.lockActiveVersion();
+            String lockedActive = analytics.lockActiveVersion();
+            if (!java.util.Objects.equals(expectedActive, lockedActive)) {
+                throw new AnalyticsFailure(HttpStatus.CONFLICT, "生效指针已变化，请重新校验候选。");
+            }
             KnowledgeBuildPO fresh = knowledge.build(version);
-            if (fresh == null || !"INDEXED".equals(fresh.getStatus())) {
+            if (fresh == null || !"INDEXED".equals(fresh.getStatus())
+                    || !java.util.Objects.equals(verified.getSpaceId(), fresh.getSpaceId())
+                    || !java.util.Objects.equals(verified.getContentDigest(), fresh.getContentDigest())
+                    || !java.util.Objects.equals(verified.getModelId(), fresh.getModelId())
+                    || verified.getDimensions() != fresh.getDimensions()) {
                 throw new AnalyticsFailure(HttpStatus.CONFLICT, "候选索引状态已变化，发布已取消。");
+            }
+            // 短事务只做本地完整性与身份复核，不执行 Embedding 或生成模型调用。
+            List<KnowledgeEntry> entries = knowledge.releaseEntries(version);
+            if (fresh.getIndexedCount() != entries.size()) { throw new AnalyticsFailure(HttpStatus.CONFLICT, "候选索引计数不一致。"); }
+            index.verifyIntegrity(fresh, entries);
+            if (sql != null && !java.util.Objects.equals(verifiedCatalog, sql.verifyRelease(version))) {
+                throw new AnalyticsFailure(HttpStatus.CONFLICT, "候选目录身份已变化。");
             }
             if (analytics.switchActive(version) != 1) {
                 throw AnalyticsFailure.unavailable("生效版本切换失败，请稍后重试。");

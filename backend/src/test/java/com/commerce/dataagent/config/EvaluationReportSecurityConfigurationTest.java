@@ -4,6 +4,7 @@ import com.commerce.dataagent.controller.evaluation.EvaluationReportController;
 import com.commerce.dataagent.domain.vo.evaluation.EvaluationReportComparisonVO;
 import com.commerce.dataagent.domain.vo.evaluation.EvaluationReportVO;
 import com.commerce.dataagent.exception.EvaluationFailure;
+import com.commerce.dataagent.mapper.AccountMapper;
 import com.commerce.dataagent.service.evaluation.EvaluationReportService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -31,6 +32,7 @@ class EvaluationReportSecurityConfigurationTest {
     }
 
     @Autowired MockMvc mvc;
+    @MockitoBean AccountMapper accounts;
     @MockitoBean EvaluationReportService service;
 
     @Test

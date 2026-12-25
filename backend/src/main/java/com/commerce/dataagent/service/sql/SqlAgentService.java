@@ -12,6 +12,8 @@ import java.util.*;
 import tools.jackson.databind.json.JsonMapper;
 import com.commerce.dataagent.domain.dto.evaluation.EvaluationRunContext;
 import com.commerce.dataagent.domain.rule.evaluation.EvaluationEvidenceRecorder;
+import com.commerce.dataagent.integration.observability.ObservationRecorder;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /** 专业 SQL Agent：顺序同版 RAG 和生成，无执行器、会话存储或自行读取历史的能力。 */
@@ -23,9 +25,17 @@ public class SqlAgentService {
     private final SqlKnowledgeService knowledge;
     private final AnalyticsMapper analytics;
     private final KnowledgeMapper released;
+    private final ObservationRecorder recorder;
     public SqlAgentService(SqlCatalogService catalogs,SqlIndexService indexes,SqlIntentModel model,
             SqlKnowledgeService knowledge,AnalyticsMapper analytics,KnowledgeMapper released) {
+        this(catalogs, indexes, model, knowledge, analytics, released, null);
+    }
+    @Autowired
+    public SqlAgentService(SqlCatalogService catalogs,SqlIndexService indexes,SqlIntentModel model,
+            SqlKnowledgeService knowledge,AnalyticsMapper analytics,KnowledgeMapper released,
+            ObservationRecorder recorder) {
         this.catalogs=catalogs;this.indexes=indexes;this.model=model;this.knowledge=knowledge;this.analytics=analytics;this.released=released;
+        this.recorder=recorder;
     }
     /** 每次委派最多调用一次模型。工具和修复回边由主图决定。 */
     public SqlAgentResult generate(SqlAgentTask task, SqlLoopState loop, SqlToolState tools,
@@ -47,6 +57,9 @@ public class SqlAgentService {
                 }
             }
             SqlModelInput initial = tools.getInitialInput();
+            if (!Objects.equals(task.getBusinessSpaceId(),knowledge.spaceId()) || !Objects.equals(task.getSchemaSpaceId(),indexes.spaceId())) {
+                return response(SqlGenerationStatus.FAILURE,"RETRIEVAL_SPACE_CHANGED",List.of());
+            }
             if (initial == null || !Objects.equals(initial.task().getRunId(), task.getRunId())
                     || !Objects.equals(initial.task().getReleaseVersion(), task.getReleaseVersion())
                     || !Objects.equals(initial.task().getSchemaVersion(), task.getSchemaVersion())
@@ -129,6 +142,8 @@ public class SqlAgentService {
     /** 返回提前结束的结果，准备成功时将有界输入存入本轮工作区。 */
     private SqlAgentResult prepareContext(SqlAgentTask task, SqlToolState tools, EvaluationRunContext evaluation) {
         SqlProtocolRules.validateTask(task);
+        task.setBusinessSpaceId(knowledge.spaceId());
+        task.setSchemaSpaceId(indexes.spaceId());
         com.commerce.dataagent.domain.rule.sql.SqlFilterPolicy.validateFields(task);
         catalogs.verifyPhysical(task.getCatalog());
         String metric=task.getConditions().getMetric();
@@ -153,15 +168,51 @@ public class SqlAgentService {
         }
         AgentRunState recall=new AgentRunState();recall.setReleaseVersion(task.getReleaseVersion());recall.setQuestion(task.getQuestion());
         recall.setEvaluationContext(evaluation);
-        knowledge.recall(recall);
+        ObservationRecorder.SpanHandle businessSpan = recorder == null ? null : recorder.start(
+                "retrieval.initial.business", "INTERNAL",
+                Map.of("commerce.retrieval.source", "INITIAL",
+                        "commerce.retrieval.domain", "BUSINESS",
+                        "commerce.retrieval.method", "EXACT_OR_VECTOR"));
+        if (businessSpan != null) {
+            businessSpan.setAttribute("commerce.space.id", knowledge.spaceId());
+            businessSpan.setAttribute("commerce.release.version", task.getReleaseVersion());
+        }
+        try {
+            knowledge.recall(recall);
+        } finally {
+            if (businessSpan != null) {
+                businessSpan.setAttribute("commerce.result.count", recall.getEvidence().size());
+                businessSpan.setOutcome(recall.getRetrievalFailed() ? "FAILED" : "SUCCESS");
+                if (recall.getRetrievalFailed()) { businessSpan.setErrorCode("RETRIEVAL_UNAVAILABLE"); }
+                businessSpan.close();
+            }
+        }
         Set<String> selected=new LinkedHashSet<>();List<KnowledgeEntry> documents=new ArrayList<>();
+        ObservationRecorder.SpanHandle schemaSpan = recorder == null ? null : recorder.start(
+                "retrieval.initial.schema", "INTERNAL",
+                Map.of("commerce.retrieval.source", "INITIAL",
+                        "commerce.retrieval.domain", "SCHEMA",
+                        "commerce.retrieval.method", "PGVECTOR"));
+        if (schemaSpan != null) {
+            schemaSpan.setAttribute("commerce.space.id", indexes.spaceId());
+            schemaSpan.setAttribute("commerce.schema.version", task.getSchemaVersion());
+        }
         try {
             List<KnowledgeEntry> recalled = evaluation == null ? indexes.recall(task.getCatalog(), task.getQuestion())
                     : indexes.recall(task.getCatalog(), task.getQuestion(), evaluation);
+            if (schemaSpan != null) {
+                schemaSpan.setAttribute("commerce.result.count", recalled.size());
+                schemaSpan.setOutcome("SUCCESS");
+            }
             for(KnowledgeEntry entry:recalled) {
                 if(task.getCatalog().tables().containsKey(entry.getTargetId())) { selected.add(entry.getTargetId());documents.add(entry); }
             }
-        } catch(RuntimeException unavailable) { recall.setRetrievalFailed(true); }
+        } catch(RuntimeException unavailable) {
+            recall.setRetrievalFailed(true);
+            if (schemaSpan != null) { schemaSpan.markError("RETRIEVAL_UNAVAILABLE"); }
+        } finally {
+            if (schemaSpan != null) { schemaSpan.close(); }
+        }
         if(recall.getRetrievalFailed() && (metric==null || !metric.equals(recall.getExactMetric()))) {
             return response(SqlGenerationStatus.FAILURE,"RETRIEVAL_UNAVAILABLE",List.of());
         }
@@ -199,7 +250,8 @@ public class SqlAgentService {
         List<SqlRelation> relations=new ArrayList<>();for(SqlRelation relation:task.getCatalog().relations()){
             if(tables.containsKey(relation.sourceTable()) && tables.containsKey(relation.targetTable())){relations.add(relation);}
         }
-        SqlCatalogSnapshot catalog=new SqlCatalogSnapshot(task.getSchemaVersion(),task.getReleaseVersion(),task.getCatalog().schema(),tables,relations,types);
+        SqlCatalogSnapshot catalog=new SqlCatalogSnapshot(task.getSchemaVersion(),task.getReleaseVersion(),task.getCatalog().schema(),tables,relations,types,
+                task.getCatalog().database(),task.getCatalog().dialect(),task.getCatalog().queryContractVersion());
         tools.setInitialInput(new SqlModelInput(2, modelTask(task, catalog, task.getRemainingMillis()),
                 catalog, List.copyOf(rules), List.copyOf(documents), List.copyOf(coverage),
                 task.getRemainingMillis(), SqlLoopState.Phase.INITIAL,
@@ -207,7 +259,7 @@ public class SqlAgentService {
         List<AgentEvidenceVO> evidence = new ArrayList<>(recall.getEvidence());
         for (KnowledgeEntry document : documents) {
             if ("TABLE_DEFINITION".equals(document.getKnowledgeType())) {
-                evidence.add(knowledge.evidence(document, task.getReleaseVersion(), "SQL_SCHEMA_MILVUS"));
+                evidence.add(knowledge.evidence(document, task.getReleaseVersion(), "SQL_SCHEMA_PGVECTOR"));
             }
         }
         tools.setEvidence(evidence);
@@ -220,6 +272,7 @@ public class SqlAgentService {
         task.setQuestion(original.getQuestion());task.setGoal(original.getGoal());task.setConditions(com.commerce.dataagent.domain.rule.agent.AgentRoutingRules.copy(original.getConditions()));
         task.setFilters(new ArrayList<>(original.getFilters()));task.setRequiredFacts(new ArrayList<>(original.getRequiredFacts()));
         task.setReleaseVersion(original.getReleaseVersion());task.setSchemaVersion(original.getSchemaVersion());task.setAsOf(original.getAsOf());
+        task.setBusinessSpaceId(original.getBusinessSpaceId());task.setSchemaSpaceId(original.getSchemaSpaceId());
         task.setRemainingMillis(remaining);task.setCatalog(catalog);task.setHistory(new ArrayList<>(original.getHistory()));return task;
     }
     private SqlAgentResult response(SqlGenerationStatus status,String code,List<String> missing) {

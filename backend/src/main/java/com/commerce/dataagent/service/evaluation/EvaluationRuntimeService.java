@@ -28,6 +28,7 @@ import java.util.function.Consumer;
 public final class EvaluationRuntimeService implements AutoCloseable {
     final EvaluationSessionProvider metadata;
     final EvaluationSessionProvider query;
+    final EvaluationSessionProvider reference;
     final SqlCatalogService catalogs;
     final SqlIndexService indexes;
     final SqlKnowledgeService knowledge;
@@ -51,10 +52,15 @@ public final class EvaluationRuntimeService implements AutoCloseable {
                 SqlCatalogMapper.class, SqlIndexMapper.class, AgentConversationMapper.class, AgentFilterMapper.class, SqlAuditMapper.class);
         metadata = new EvaluationSessionProvider(settings.getMetadataUrl(),settings.getMetadataUsername(),settings.getMetadataPassword(),mappers,plugins);
         EvaluationSessionProvider reader = null;
+        EvaluationSessionProvider referenceReader = null;
         try {
             reader = new EvaluationSessionProvider(settings.getQueryUrl(),settings.getQueryUsername(),settings.getQueryPassword(),
-                    List.of(EvaluationBaselineFactsMapper.class),plugins);
+                    List.of(EvaluationBaselineFactsMapper.class, com.commerce.dataagent.mapper.query.ReadOnlyQueryMapper.class),plugins);
             query = reader;
+            referenceReader = new EvaluationSessionProvider(settings.getReferenceUrl()==null?settings.getQueryUrl():settings.getReferenceUrl(),
+                    settings.getReferenceUsername(),settings.getReferencePassword(),
+                    List.of(EvaluationBaselineFactsMapper.class,EvaluationReferenceMapper.class,com.commerce.dataagent.mapper.query.ReadOnlyQueryMapper.class),plugins);
+            reference = referenceReader;
             client = new ReadOnlyQueryClient(true,settings.getQueryUrl(),settings.getQueryUsername(),settings.getQueryPassword(),settings.getMetadataUsername());
             SqlCatalogMapper catalogMapper = metadata.mapper(SqlCatalogMapper.class);
             catalogs = new SqlCatalogService(catalogMapper);
@@ -66,6 +72,7 @@ public final class EvaluationRuntimeService implements AutoCloseable {
         } catch (RuntimeException failure) {
             metadata.close();
             if (reader != null) { reader.close(); }
+            if (referenceReader != null) { referenceReader.close(); }
             throw failure;
         }
     }
@@ -122,11 +129,14 @@ public final class EvaluationRuntimeService implements AutoCloseable {
      * 参考查询复用隔离事实库的只读事务与专用 Mapper，不经过网页连接或 Docker 命令。
      * 事实库与查询视图同源；执行前已由调用方完成静态只读策略与参数绑定校验。
      */
+    public void validateReference(String sql,List<Object> parameters,String ruleVersion) {
+        new com.commerce.dataagent.domain.rule.sql.SqlPolicy().validate(sql,catalogs.snapshot(ruleVersion),parameters);
+    }
     public List<Map<String, Object>> referenceQuery(String sql, List<Object> parameters) {
         if (sql == null || sql.isBlank() || parameters == null) {
             throw new IllegalArgumentException("参考查询无效。");
         }
-        return metadata.readTransaction(() -> metadata.mapper(EvaluationReferenceMapper.class)
+        return reference.readTransaction(() -> reference.mapper(EvaluationReferenceMapper.class)
                 .execute(sql, new ArrayList<>(parameters)));
     }
 
@@ -148,5 +158,5 @@ public final class EvaluationRuntimeService implements AutoCloseable {
         return state -> { state.setEvaluationContext(context); node.accept(state); };
     }
 
-    @Override public void close() { metadata.close();query.close();schemaVectors.close(); }
+    @Override public void close() { metadata.close();query.close();reference.close(); }
 }

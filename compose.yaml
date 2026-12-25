@@ -2,14 +2,15 @@ services:
   app:
     build: .
     ports:
-      - "127.0.0.1:${COMMERCE_PORT:-8080}:8080"
+    - 127.0.0.1:${COMMERCE_PORT:-8080}:8080
     environment:
       SPRING_PROFILES_ACTIVE: ${COMMERCE_PROFILE:-demo}
-      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/commerce?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
-      SPRING_DATASOURCE_USERNAME: commerce
-      SPRING_DATASOURCE_PASSWORD: ${COMMERCE_DB_PASSWORD:-commerce-local}
-      COMMERCE_MILVUS_HEALTH_URL: http://milvus:9091/healthz
-      COMMERCE_MILVUS_HOST: milvus
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/commerce
+      SPRING_DATASOURCE_USERNAME: commerce_app
+      COMMERCE_SQL_ENABLED: ${COMMERCE_SQL_ENABLED:-false}
+      COMMERCE_QUERY_URL: ${COMMERCE_QUERY_URL:-jdbc:postgresql://postgres:5432/commerce}
+      COMMERCE_QUERY_PASSWORD: ${COMMERCE_QUERY_PASSWORD:-commerce-query-local}
+      SPRING_DATASOURCE_PASSWORD: ${COMMERCE_DB_PASSWORD:-commerce-app-local}
       COMMERCE_EMBEDDING_ENDPOINT: ${COMMERCE_EMBEDDING_ENDPOINT:-}
       COMMERCE_EMBEDDING_API_KEY: ${COMMERCE_EMBEDDING_API_KEY:-}
       COMMERCE_EMBEDDING_MODEL: ${COMMERCE_EMBEDDING_MODEL:-}
@@ -23,89 +24,51 @@ services:
       COMMERCE_EVALUATION_RUNS_CONCURRENCY: ${COMMERCE_EVAL_RUNS_CONCURRENCY:-1}
       COMMERCE_EVALUATION_RUNS_POLL_DELAY: ${COMMERCE_EVAL_RUNS_POLL_DELAY:-1500}
       COMMERCE_EVALUATION_RUNS_LEASE_SECONDS: ${COMMERCE_EVAL_RUNS_LEASE_SECONDS:-300}
+      COMMERCE_EVAL_WORKER_ENABLED: ${COMMERCE_EVAL_WORKER_ENABLED:-false}
       COMMERCE_EVALUATION_SCORING_WORKER_URL: ${COMMERCE_EVAL_WORKER_URL:-http://evaluation-worker:18229}
       COMMERCE_EVALUATION_SCORING_WORKER_TOKEN: ${COMMERCE_EVAL_WORKER_TOKEN:-}
       COMMERCE_EVALUATION_SCORING_WORKER_TIMEOUT_SECONDS: ${COMMERCE_EVAL_WORKER_TIMEOUT_SECONDS:-30}
       COMMERCE_EVALUATION_SCORING_JUDGE_CONFIG_ID: ${COMMERCE_EVAL_JUDGE_CONFIG_ID:-judge-local-v1}
       COMMERCE_EVALUATION_SCORING_JUDGE_PROVIDER: ${COMMERCE_EVAL_JUDGE_PROVIDER:-openai}
       COMMERCE_EVALUATION_SCORING_JUDGE_MODEL: ${COMMERCE_EVAL_JUDGE_MODEL:-}
+      COMMERCE_MEDIA_DIRECTORY: ${COMMERCE_MEDIA_DIRECTORY:-/var/lib/commerce/media}
+      COMMERCE_LOG_DIRECTORY: ${COMMERCE_LOG_DIRECTORY:-/var/lib/commerce/logs}
+      COMMERCE_LOG_RETENTION_DAYS: ${COMMERCE_LOG_RETENTION_DAYS:-14}
+      COMMERCE_LOG_MAX_BYTES: ${COMMERCE_LOG_MAX_BYTES:-1073741824}
+      COMMERCE_LOG_DEBUG_LEASE_UNTIL: ${COMMERCE_LOG_DEBUG_LEASE_UNTIL:-}
+      COMMERCE_OBSERVABILITY_LANGFUSE_ENABLED: ${COMMERCE_OBSERVABILITY_LANGFUSE_ENABLED:-false}
+      COMMERCE_OBSERVABILITY_LANGFUSE_ENDPOINT: ${COMMERCE_OBSERVABILITY_LANGFUSE_ENDPOINT:-}
+      COMMERCE_OBSERVABILITY_LANGFUSE_PUBLIC_KEY: ${COMMERCE_OBSERVABILITY_LANGFUSE_PUBLIC_KEY:-}
+      COMMERCE_OBSERVABILITY_LANGFUSE_SECRET_KEY: ${COMMERCE_OBSERVABILITY_LANGFUSE_SECRET_KEY:-}
+      COMMERCE_OBSERVABILITY_LANGFUSE_ALLOW_INSECURE_HTTP: ${COMMERCE_OBSERVABILITY_LANGFUSE_ALLOW_INSECURE_HTTP:-false}
+      COMMERCE_OBSERVABILITY_TRUSTED_SOURCES: ${COMMERCE_OBSERVABILITY_TRUSTED_SOURCES:-}
+    volumes:
+    - media-data:/var/lib/commerce/media
+    - log-data:/var/lib/commerce/logs
+    logging:
+      options:
+        max-size: 1m
+        max-file: '2'
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/health"]
+      test:
+      - CMD
+      - curl
+      - -fsS
+      - http://localhost:8080/api/health
       interval: 3s
       timeout: 8s
       retries: 30
     depends_on:
-      mysql:
+      postgres:
         condition: service_healthy
-      milvus:
-        condition: service_healthy
-
-  mysql:
-    image: mysql:8.4
-    ports:
-      - "127.0.0.1:3307:3306"
-    environment:
-      MYSQL_DATABASE: commerce
-      MYSQL_USER: commerce
-      MYSQL_PASSWORD: ${COMMERCE_DB_PASSWORD:-commerce-local}
-      MYSQL_ROOT_PASSWORD: ${COMMERCE_DB_ROOT_PASSWORD:-commerce-root-local}
-    volumes:
-      - mysql-data:/var/lib/mysql
-    healthcheck:
-      test:
-        - CMD-SHELL
-        - 'MYSQL_PWD="$$MYSQL_PASSWORD" mysql --protocol=tcp -h 127.0.0.1 -u"$$MYSQL_USER" "$$MYSQL_DATABASE" -e "SELECT 1"'
-      interval: 3s
-      timeout: 4s
-      retries: 35
-
-  etcd:
-    image: quay.io/coreos/etcd:v3.5.23
-    command:
-      - /usr/local/bin/etcd
-      - --name=default
-      - --data-dir=/var/lib/milvus/etcd
-      - --listen-client-urls=http://0.0.0.0:2379
-      - --advertise-client-urls=http://etcd:2379
-      - --quota-backend-bytes=4294967296
-      - --auto-compaction-mode=revision
-      - --auto-compaction-retention=1000
-    volumes:
-      # 沿用内置 etcd 的目录，保留已有 Milvus 元数据；仅 etcd 写入此子目录。
-      - milvus-data:/var/lib/milvus
-    healthcheck:
-      test: ["CMD", "etcdctl", "--endpoints=http://127.0.0.1:2379", "endpoint", "health"]
-      interval: 3s
-      timeout: 4s
-      retries: 35
-
-  milvus:
-    image: milvusdb/milvus:v2.6.23
-    command: ["milvus", "run", "standalone"]
-    environment:
-      ETCD_USE_EMBED: "false"
-      ETCD_ENDPOINTS: etcd:2379
-      COMMON_STORAGETYPE: local
-      DEPLOY_MODE: STANDALONE
-    volumes:
-      - milvus-data:/var/lib/milvus
-    # 等待 etcd 完成选主，避免内置 etcd 启动竞态导致 leader changed panic。
-    depends_on:
-      etcd:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:9091/healthz"]
-      interval: 3s
-      timeout: 4s
-      retries: 35
-
   evaluation-worker:
     build:
       context: ./evaluation-worker
       dockerfile: Dockerfile
-    profiles: ["evaluation-worker"]
+    profiles:
+    - evaluation-worker
     expose:
-      - "18229"
+    - '18229'
     environment:
       COMMERCE_EVAL_WORKER_TOKEN: ${COMMERCE_EVAL_WORKER_TOKEN:-}
       COMMERCE_EVAL_JUDGE_CONFIG_ID: ${COMMERCE_EVAL_JUDGE_CONFIG_ID:-judge-local-v1}
@@ -114,13 +77,57 @@ services:
       COMMERCE_EVAL_JUDGE_BASE_URL: ${COMMERCE_EVAL_JUDGE_BASE_URL:-}
       COMMERCE_EVAL_JUDGE_API_KEY: ${COMMERCE_EVAL_JUDGE_API_KEY:-}
       COMMERCE_EVAL_JUDGE_TIMEOUT_SECONDS: ${COMMERCE_EVAL_JUDGE_TIMEOUT_SECONDS:-20}
+      COMMERCE_LOG_DIRECTORY: ${COMMERCE_LOG_DIRECTORY:-/var/lib/commerce/logs}
+      COMMERCE_LOG_RETENTION_DAYS: ${COMMERCE_LOG_RETENTION_DAYS:-14}
+      COMMERCE_LOG_MAX_BYTES: ${COMMERCE_LOG_MAX_BYTES:-1073741824}
+      COMMERCE_LOG_DEBUG_LEASE_UNTIL: ${COMMERCE_LOG_DEBUG_LEASE_UNTIL:-}
+      COMMERCE_OBSERVABILITY_WORKER_LANGFUSE_ENABLED: ${COMMERCE_OBSERVABILITY_WORKER_LANGFUSE_ENABLED:-false}
+      COMMERCE_OBSERVABILITY_WORKER_LANGFUSE_ENDPOINT: ${COMMERCE_OBSERVABILITY_WORKER_LANGFUSE_ENDPOINT:-}
+      COMMERCE_OBSERVABILITY_WORKER_LANGFUSE_PUBLIC_KEY: ${COMMERCE_OBSERVABILITY_WORKER_LANGFUSE_PUBLIC_KEY:-}
+      COMMERCE_OBSERVABILITY_WORKER_LANGFUSE_SECRET_KEY: ${COMMERCE_OBSERVABILITY_WORKER_LANGFUSE_SECRET_KEY:-}
+      COMMERCE_OBSERVABILITY_WORKER_ALLOW_INSECURE_HTTP: ${COMMERCE_OBSERVABILITY_WORKER_ALLOW_INSECURE_HTTP:-false}
+    volumes:
+    - log-data:/var/lib/commerce/logs
+    logging:
+      options:
+        max-size: 1m
+        max-file: '2'
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:18229/health', timeout=3)"]
+      test:
+      - CMD
+      - python
+      - -c
+      - import urllib.request; urllib.request.urlopen('http://127.0.0.1:18229/health', timeout=3)
       interval: 5s
       timeout: 5s
       retries: 12
       start_period: 10s
-
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg18-trixie@sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa
+    ports:
+    - 127.0.0.1:${COMMERCE_PG_PORT:-5433}:5432
+    environment:
+      POSTGRES_DB: commerce
+      POSTGRES_USER: commerce_bootstrap
+      POSTGRES_PASSWORD: ${COMMERCE_PG_BOOTSTRAP_PASSWORD:-commerce-bootstrap-local}
+      COMMERCE_PG_MIGRATION_PASSWORD: ${COMMERCE_PG_MIGRATION_PASSWORD:-commerce-migration-local}
+      COMMERCE_DB_PASSWORD: ${COMMERCE_DB_PASSWORD:-commerce-app-local}
+      COMMERCE_QUERY_PASSWORD: ${COMMERCE_QUERY_PASSWORD:-commerce-query-local}
+      COMMERCE_REFERENCE_PASSWORD: ${COMMERCE_REFERENCE_PASSWORD:-commerce-reference-local}
+      COMMERCE_FACTS_PASSWORD: ${COMMERCE_FACTS_PASSWORD:-commerce-facts-local}
+      COMMERCE_EVAL_QUERY_PASSWORD: ${COMMERCE_EVAL_QUERY_PASSWORD:-commerce-eval-query-local}
+    volumes:
+    - postgres-data:/var/lib/postgresql
+    - ./scripts/postgresql/001-bootstrap.sql:/docker-entrypoint-initdb.d/001-bootstrap.sql:ro
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - PGPASSWORD="$$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -Atc "SELECT extversion FROM pg_extension WHERE extname='vector'"
+        | grep -Fx 0.8.7
+      interval: 3s
+      timeout: 4s
+      retries: 35
 volumes:
-  mysql-data:
-  milvus-data:
+  postgres-data: null
+  media-data: null
+  log-data: null

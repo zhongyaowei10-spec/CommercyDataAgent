@@ -10,11 +10,11 @@ import org.apache.ibatis.annotations.*;
 public interface EvaluationScoreMapper {
     String COLUMNS = "id AS id, run_id AS runId, sample_id AS sampleId, attempt_id AS attemptId, metric_id AS metricId, metric_version AS metricVersion, status AS status, score AS score, reason AS reason, details_json AS detailsJson, created_at AS createdAt";
 
-    @Insert("INSERT INTO evaluation_scores (run_id, sample_id, attempt_id, metric_id, metric_version, status, score, reason, details_json) VALUES (#{runId}, #{sampleId}, #{attemptId}, #{metricId}, #{metricVersion}, #{status}, #{score}, #{reason}, #{detailsJson})")
+    @Insert("INSERT INTO evaluation_scores (run_id, sample_id, attempt_id, metric_id, metric_version, status, score, reason, details_json) VALUES (#{runId}, #{sampleId}, #{attemptId}, #{metricId}, #{metricVersion}, #{status}, #{score}, #{reason}, CAST(#{detailsJson,jdbcType=VARCHAR} AS jsonb))")
     @Options(useGeneratedKeys = true, keyProperty = "id")
     int insert(EvaluationScore value);
 
-    @Insert("INSERT INTO evaluation_scores (run_id, sample_id, attempt_id, metric_id, metric_version, status, score, reason, details_json) VALUES (#{runId}, #{sampleId}, #{attemptId}, #{metricId}, #{metricVersion}, #{status}, #{score}, #{reason}, #{detailsJson}) ON DUPLICATE KEY UPDATE id=id")
+    @Insert("INSERT INTO evaluation_scores (run_id, sample_id, attempt_id, metric_id, metric_version, status, score, reason, details_json) VALUES (#{runId}, #{sampleId}, #{attemptId}, #{metricId}, #{metricVersion}, #{status}, #{score}, #{reason}, CAST(#{detailsJson,jdbcType=VARCHAR} AS jsonb)) ON CONFLICT ON CONSTRAINT uq_eval_score DO NOTHING")
     int insertOnce(EvaluationScore value);
 
     @Select("SELECT " + COLUMNS + " FROM evaluation_scores WHERE id = #{id}")

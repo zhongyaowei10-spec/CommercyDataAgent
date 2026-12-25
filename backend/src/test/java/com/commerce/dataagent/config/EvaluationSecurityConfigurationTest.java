@@ -5,6 +5,7 @@ import com.commerce.dataagent.controller.evaluation.EvaluationDatasetController;
 import com.commerce.dataagent.config.SecurityConfiguration;
 import com.commerce.dataagent.domain.vo.evaluation.*;
 import com.commerce.dataagent.exception.EvaluationFailure;
+import com.commerce.dataagent.mapper.AccountMapper;
 import com.commerce.dataagent.service.evaluation.EvaluationDatasetService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -31,6 +32,7 @@ class EvaluationSecurityConfigurationTest {
     static class TestSecurity { }
 
     @Autowired MockMvc mvc;
+    @MockitoBean AccountMapper accounts;
     @MockitoBean EvaluationDatasetService service;
 
     @Test void requiresAdminBeforeDatasetResourcesAreReadOrWritten() throws Exception {

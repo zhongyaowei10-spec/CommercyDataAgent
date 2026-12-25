@@ -8,6 +8,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -18,8 +19,8 @@ class AccountUserDetailsServiceTest {
     private final AccountUserDetailsService users = new AccountUserDetailsService(accountMapper);
 
     @Test
-    void accountRetainsStoredPasswordAndRole() {
-        AccountCredentialsPO account = new AccountCredentialsPO("admin", "{bcrypt}stored-hash", "ADMIN");
+    void accountRetainsStoredPasswordRoleAndCredentialsVersion() {
+        AccountCredentialsPO account = new AccountCredentialsPO("admin", "{bcrypt}stored-hash", "ADMIN", 3);
         when(accountMapper.findByUsername("admin")).thenReturn(Optional.of(account));
 
         UserDetails user = users.loadUserByUsername("admin");
@@ -28,6 +29,7 @@ class AccountUserDetailsServiceTest {
         assertEquals("{bcrypt}stored-hash", user.getPassword());
         assertEquals("ROLE_ADMIN", user.getAuthorities().iterator().next().getAuthority());
         assertEquals(1, user.getAuthorities().size());
+        assertEquals(3, assertInstanceOf(AccountUserDetails.class, user).getCredentialsVersion());
     }
 
     @Test

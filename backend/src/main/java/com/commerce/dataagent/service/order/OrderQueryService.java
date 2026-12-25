@@ -1,6 +1,10 @@
 package com.commerce.dataagent.service.order;
 
+import com.commerce.dataagent.domain.dto.order.OrderQuery;
 import com.commerce.dataagent.domain.entity.Order;
+import com.commerce.dataagent.domain.rule.business.TimeRangeRules;
+import com.commerce.dataagent.domain.rule.order.OrderQueryRules;
+import com.commerce.dataagent.domain.vo.business.PageVO;
 import com.commerce.dataagent.domain.entity.Shipment;
 import com.commerce.dataagent.domain.po.OrderItemPO;
 import com.commerce.dataagent.domain.po.OrderSummaryPO;
@@ -10,6 +14,7 @@ import com.commerce.dataagent.domain.vo.AddressVO;
 import com.commerce.dataagent.domain.vo.OrderDetailVO;
 import com.commerce.dataagent.domain.vo.OrderItemVO;
 import com.commerce.dataagent.domain.vo.OrderSummaryVO;
+import com.commerce.dataagent.domain.vo.PaymentAttemptVO;
 import com.commerce.dataagent.domain.vo.RefundVO;
 import com.commerce.dataagent.domain.vo.ShipmentVO;
 import com.commerce.dataagent.domain.vo.SkuVO;
@@ -17,6 +22,7 @@ import com.commerce.dataagent.exception.OrderFailure;
 import com.commerce.dataagent.mapper.CatalogMapper;
 import com.commerce.dataagent.mapper.CustomerOrderMapper;
 import com.commerce.dataagent.mapper.FulfillmentMapper;
+import com.commerce.dataagent.mapper.FundsAttemptMapper;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -30,12 +36,14 @@ public class OrderQueryService {
     private final CatalogMapper catalogMapper;
     private final CustomerOrderMapper customerOrderMapper;
     private final FulfillmentMapper fulfillmentMapper;
+    private final FundsAttemptMapper fundsAttemptMapper;
 
     OrderQueryService(CatalogMapper catalogMapper, CustomerOrderMapper customerOrderMapper,
-                      FulfillmentMapper fulfillmentMapper) {
+                      FulfillmentMapper fulfillmentMapper, FundsAttemptMapper fundsAttemptMapper) {
         this.catalogMapper = catalogMapper;
         this.customerOrderMapper = customerOrderMapper;
         this.fulfillmentMapper = fulfillmentMapper;
+        this.fundsAttemptMapper = fundsAttemptMapper;
     }
 
     public List<SkuVO> listCatalog() {
@@ -57,6 +65,30 @@ public class OrderQueryService {
         return customerOrderMapper.listManaged().stream()
                 .map(OrderQueryService::toSummary)
                 .toList();
+    }
+
+    public PageVO<OrderSummaryVO> listOwnedPage(String username, String status, String fromDate, String toDate,
+                                                int offset, int limit) {
+        try {
+            OrderQuery query = OrderQueryRules.owned(username, status, TimeRangeRules.start(fromDate),
+                    TimeRangeRules.endExclusive(toDate), offset, limit);
+            return new PageVO<>(customerOrderMapper.listOwnedPage(query).stream().map(OrderQueryService::toSummary).toList(),
+                    customerOrderMapper.countOwnedPage(query), offset, limit);
+        } catch (IllegalArgumentException invalid) {
+            throw OrderFailure.invalid(invalid.getMessage());
+        }
+    }
+
+    public PageVO<OrderSummaryVO> listManagedPage(String orderNumber, String username, String status,
+                                                  String fromDate, String toDate, int offset, int limit) {
+        try {
+            OrderQuery query = OrderQueryRules.managed(orderNumber, username, status, TimeRangeRules.start(fromDate),
+                    TimeRangeRules.endExclusive(toDate), offset, limit);
+            return new PageVO<>(customerOrderMapper.listManagedPage(query).stream().map(OrderQueryService::toSummary).toList(),
+                    customerOrderMapper.countManagedPage(query), offset, limit);
+        } catch (IllegalArgumentException invalid) {
+            throw OrderFailure.invalid(invalid.getMessage());
+        }
     }
 
     @Transactional(readOnly = true)
@@ -105,9 +137,12 @@ public class OrderQueryService {
             refunds.add(refundView);
         }
 
+        List<PaymentAttemptVO> attempts = includeReviewer
+                ? fundsAttemptMapper.listPaymentAttempts(order.id()) : List.of();
         // 保留原有只读集合契约，避免调用方意外修改查询结果。
         return new OrderDetailVO(order.orderNumber(), order.status(), order.totalAmount(), order.createdAt(),
-                address, Collections.unmodifiableList(items), shipmentView, Collections.unmodifiableList(refunds));
+                address, Collections.unmodifiableList(items), shipmentView, Collections.unmodifiableList(refunds),
+                Collections.unmodifiableList(attempts));
     }
 
     static Order requireOrder(Order order) {

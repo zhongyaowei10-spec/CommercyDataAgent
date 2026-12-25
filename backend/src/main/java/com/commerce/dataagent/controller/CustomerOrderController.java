@@ -3,6 +3,7 @@ package com.commerce.dataagent.controller;
 import com.commerce.dataagent.domain.dto.CheckoutRequest;
 import com.commerce.dataagent.domain.dto.RefundRequest;
 import com.commerce.dataagent.domain.vo.OrderDetailVO;
+import com.commerce.dataagent.domain.vo.business.PageVO;
 import com.commerce.dataagent.domain.vo.OrderSummaryVO;
 import com.commerce.dataagent.domain.vo.SkuVO;
 import com.commerce.dataagent.service.order.CheckoutService;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -45,6 +47,17 @@ class CustomerOrderController {
     @GetMapping("/orders")
     List<OrderSummaryVO> orders(Authentication authentication) {
         return queries.listOwned(authentication.getName());
+    }
+
+    @GetMapping("/orders/page")
+    PageVO<OrderSummaryVO> ordersPage(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String fromDate,
+            @RequestParam(required = false) String toDate,
+            @RequestParam(defaultValue = "0") int offset,
+            @RequestParam(defaultValue = "20") int limit,
+            Authentication authentication) {
+        return queries.listOwnedPage(authentication.getName(), status, fromDate, toDate, offset, limit);
     }
 
     @GetMapping("/orders/{orderNumber}")

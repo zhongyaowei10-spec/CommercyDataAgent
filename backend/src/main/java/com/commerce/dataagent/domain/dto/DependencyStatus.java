@@ -1,14 +1,6 @@
 package com.commerce.dataagent.domain.dto;
 
-/**
- * 依赖探测结果，单个依赖失败时保留另一个依赖的真实状态。
- *
- * @param mysqlUp MySQL 连接探测是否成功。
- * @param milvusUp Milvus 连接探测是否成功。
- */
-public record DependencyStatus(boolean mysqlUp, boolean milvusUp) {
-
-    public boolean healthy() {
-        return mysqlUp && milvusUp;
-    }
+/** 数据库健康与可选能力就绪状态分开报告，未配模型不伪装数据库故障。 */
+public record DependencyStatus(String postgresql,String pgvector,String knowledge,String embedding,String worker) {
+    public boolean healthy() { return "UP".equals(postgresql) && ("READY".equals(pgvector) || "NOT_PREPARED".equals(pgvector)); }
 }

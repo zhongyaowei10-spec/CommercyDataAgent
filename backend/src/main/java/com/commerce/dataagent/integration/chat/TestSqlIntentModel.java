@@ -29,8 +29,8 @@ public class TestSqlIntentModel implements SqlIntentModel {
         String field=switch(rule.getValueField()){case "ORDER_ID" -> "e.order_id";case "QUANTITY" -> "i.quantity";default -> items ? "i.unit_price*i.quantity" : "e.amount";};
         String aggregate="COUNT_DISTINCT".equals(rule.getAggregation()) ? "COUNT(DISTINCT "+field+")" : "COALESCE("+rule.getAggregation()+"("+field+"),0)";
         List<SqlParameter> parameters=new ArrayList<>();String dimension="";
-        if(grouped){dimension=switch(conditions.getGroupBy()) {case "CATEGORY" -> "i.category_id";case "SKU" -> "i.sku_id";default -> "DATE(CONVERT_TZ("+time+",?,?))";};
-            if("DAY".equals(conditions.getGroupBy())){parameters.add(parameter(SqlParameterType.STRING,"+00:00"));parameters.add(parameter(SqlParameterType.STRING,"+08:00"));}}
+        if(grouped){dimension=switch(conditions.getGroupBy()) {case "CATEGORY" -> "i.category_id";case "SKU" -> "i.sku_id";default -> "CAST("+time+" AT TIME ZONE ? AS DATE)";};
+            if("DAY".equals(conditions.getGroupBy())){parameters.add(parameter(SqlParameterType.STRING,"Asia/Shanghai"));}}
         String from="q_order_events e";
         if(items || time.startsWith("o.")){from+=" JOIN q_orders o ON o.id=e.order_id";}
         if(items){from+=" JOIN q_order_items i ON i.order_id=o.id";}

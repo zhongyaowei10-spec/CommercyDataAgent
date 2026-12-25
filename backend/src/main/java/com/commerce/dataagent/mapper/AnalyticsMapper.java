@@ -42,11 +42,11 @@ public interface AnalyticsMapper {
             """;
     String KEY = """
             <choose>
-                <when test="group == 'DAY'">DATE_FORMAT(CONVERT_TZ(
+                <when test="group == 'DAY'">TO_CHAR(DATE_TRUNC('day', (
             """ + TIME + """
-                    , '+00:00', '+08:00'), '%Y-%m-%d')</when>
-                <when test="group == 'CATEGORY'">CAST(i.category_id AS CHAR)</when>
-                <when test="group == 'SKU'">CAST(i.sku_id AS CHAR)</when>
+                    ) AT TIME ZONE 'Asia/Shanghai'), 'YYYY-MM-DD')</when>
+                <when test="group == 'CATEGORY'">CAST(i.category_id AS TEXT)</when>
+                <when test="group == 'SKU'">CAST(i.sku_id AS TEXT)</when>
                 <otherwise>''</otherwise>
             </choose>
             """;
@@ -87,7 +87,7 @@ public interface AnalyticsMapper {
             """)
     List<AnalyticsField> fields();
 
-    @Select("<script>SELECT " + KEY + " AS `key`, " + """
+    @Select("<script>SELECT " + KEY + " AS key, " + """
             <choose>
                 <when test="group == 'CATEGORY'">MAX(i.category_name)</when>
                 <when test="group == 'SKU'">MAX(i.product_name)</when>
@@ -110,7 +110,7 @@ public interface AnalyticsMapper {
             <if test="group != 'TOTAL'">GROUP BY
             """ + KEY + """
             </if>
-            ORDER BY value DESC, `key` ASC LIMIT 1001
+            ORDER BY value DESC, key ASC LIMIT 1001
             </script>
             """)
     List<AnalyticsBucketPO> aggregate(@Param("rule") AnalyticsRule rule, @Param("range") AnalyticsRange range,
@@ -138,13 +138,13 @@ public interface AnalyticsMapper {
     long pending(@Param("status") String status);
 
     @Select("""
-            SELECT CAST(sku_id AS CHAR) AS `key`, MAX(product_name) AS label, 0 AS value
+            SELECT CAST(sku_id AS TEXT) AS key, MAX(product_name) AS label, 0 AS value
             FROM order_items GROUP BY sku_id ORDER BY sku_id
             """)
     List<AnalyticsBucketPO> products();
 
     @Select("""
-            SELECT CAST(category_id AS CHAR) AS `key`, MAX(category_name) AS label, 0 AS value
+            SELECT CAST(category_id AS TEXT) AS key, MAX(category_name) AS label, 0 AS value
             FROM order_items GROUP BY category_id ORDER BY category_id
             """)
     List<AnalyticsBucketPO> categories();

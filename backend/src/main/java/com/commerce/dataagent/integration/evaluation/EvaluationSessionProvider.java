@@ -16,18 +16,19 @@ public final class EvaluationSessionProvider implements AutoCloseable {
     private final TransactionTemplate transactions;
 
     public EvaluationSessionProvider(String url, String username, String password, List<Class<?>> mappers, List<org.apache.ibatis.plugin.Interceptor> plugins) {
-        if (url == null || !url.startsWith("jdbc:mysql://") || username == null || password == null) {
+        if (url == null || !url.startsWith("jdbc:postgresql://") || username == null || password == null) {
             throw new IllegalArgumentException("隔离基线连接未配置。");
         }
         source = new HikariDataSource();
-        source.setJdbcUrl(url + (url.contains("?") ? "&" : "?") + "connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true");
-        source.setUsername(username); source.setPassword(password); source.setMaximumPoolSize(3);
+        source.setJdbcUrl(url + (url.contains("?") ? "&" : "?") + "connectTimeout=3&socketTimeout=8&currentSchema=pg_catalog,knowledge,evaluation,evaluation_facts,commerce,evaluation_query");
+        source.setUsername(username); source.setPassword(password); source.setMaximumPoolSize(2); source.setMinimumIdle(0); source.setConnectionInitSql("SET TIME ZONE 'UTC'");
         source.setConnectionTimeout(3000); source.setInitializationFailTimeout(-1);
         try {
             SqlSessionFactoryBean bean = new SqlSessionFactoryBean();
             bean.setDataSource(source);
             org.apache.ibatis.session.Configuration config = new org.apache.ibatis.session.Configuration();
             config.setDefaultStatementTimeout(5);
+            config.setCallSettersOnNulls(true);config.setReturnInstanceForEmptyRow(true);
             for (org.apache.ibatis.plugin.Interceptor plugin : plugins) { config.addInterceptor(plugin); }
             for (Class<?> mapper : mappers) { config.addMapper(mapper); }
             bean.setConfiguration(config);

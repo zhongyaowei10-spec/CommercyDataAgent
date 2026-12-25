@@ -23,5 +23,12 @@ public class EvaluationRegistryProperties {
         private String queryPassword;
         private String manifestHash;
         private String schemaVersion;
+        private String database;
+        private String factsSchema="evaluation_facts";
+        private String querySchema="evaluation_query";
+        private String seedVersion="golden-pg-v1";
+        private String referenceUrl;
+        private String referenceUsername="commerce_reference";
+        private String referencePassword;
     }
 }

@@ -22,4 +22,6 @@ public class CatalogRequest {
     private String status = "ACTIVE";
     /** 单件售价，人民币元，保留两位小数。 */
     private BigDecimal unitPrice;
+    /** 分类展示顺序，数值越小越靠前。 */
+    private Integer sortOrder = 0;
 }

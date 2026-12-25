@@ -27,6 +27,8 @@ public class AgentTurn {
     private long durationMs;
     /** 保存当轮条件、证据与结果，历史回看不重新计算。 */
     private String snapshotJson;
+    /** 可选外部 W3C traceId 关联，不与外部观测生命周期绑定。 */
+    private String traceId;
     /** 该记录的创建 UTC 时刻。 */
     private java.time.Instant createdAt;
 }

@@ -20,12 +20,12 @@ public interface EvaluationRuntimeFixtureMapper {
     @Insert("INSERT INTO knowledge_release_entries SELECT #{version},entry_id,knowledge_type,title,body,target_id,expected_intent FROM knowledge_release_entries WHERE release_version='V1'")
     void entries(String version);
 
-    @Insert("INSERT INTO schema_release_bindings VALUES(#{version},'S1')")
+    @Insert("INSERT INTO schema_release_bindings VALUES(#{version},'PG-S1')")
     void binding(String version);
 
     @Update("UPDATE analytics_active_release SET release_version=#{version} WHERE singleton_id=1")
     void active(String version);
 
-    @Update("UPDATE order_events SET amount=#{amount} WHERE event_type='PAYMENT'")
+    @Update("UPDATE evaluation_facts.order_events SET amount=#{amount} WHERE event_type='PAYMENT'")
     void amount(java.math.BigDecimal amount);
 }

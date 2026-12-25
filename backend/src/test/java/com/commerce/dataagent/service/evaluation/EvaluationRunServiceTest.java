@@ -198,6 +198,7 @@ class EvaluationRunServiceTest {
         context.setJudgeEngineVersion(scoring.getJudgeEngineVersion());
         context.setJudgePromptVersion(scoring.getJudgePromptVersion());
         context.setJudgeModel(scoring.getJudgeModel());
+        com.commerce.dataagent.service.evaluation.PgEvaluationTestSupport.identity(context);
         return context;
     }
 

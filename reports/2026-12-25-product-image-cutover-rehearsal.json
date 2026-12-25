@@ -1,0 +1,88 @@
+{
+  "database": "commerce_image_cutover_1798190665",
+  "container": "commerce-image-migration-pg",
+  "stages": [
+    {
+      "stage": "baseline",
+      "status": "PASS",
+      "counters": [
+        "version=020",
+        "assets=7",
+        "orders=3",
+        "links=4"
+      ],
+      "identity": {
+        "database": "commerce_image_cutover_1798190665",
+        "version": "020"
+      }
+    },
+    {
+      "stage": "paired-backup",
+      "status": "PASS",
+      "migrationVersion": "020",
+      "files": 4
+    },
+    {
+      "stage": "preflight-missing-file",
+      "status": "PASS",
+      "detected": true,
+      "dataUnchanged": true
+    },
+    {
+      "stage": "expand-constraint-failure-atomic",
+      "status": "PASS",
+      "version": "020",
+      "rolledBack": true
+    },
+    {
+      "stage": "expand-v021",
+      "status": "PASS",
+      "backfill": [
+        "4",
+        "9102"
+      ]
+    },
+    {
+      "stage": "read-only-verification-gate",
+      "status": "PASS",
+      "reason": "主图缺失时停止收缩，不执行 V022"
+    },
+    {
+      "stage": "contract-v022",
+      "status": "PASS",
+      "final": [
+        "NONE",
+        "0"
+      ]
+    },
+    {
+      "stage": "restore-old-backup",
+      "status": "PASS",
+      "database": "commerce_image_cutover_1798190665_restore",
+      "restored": [
+        "commerce.product_media",
+        "4"
+      ]
+    },
+    {
+      "stage": "post-release-reverse",
+      "status": "PASS",
+      "observed": [
+        "commerce.product_media",
+        "5",
+        "/api/media/9104",
+        "13",
+        "2"
+      ],
+      "expected": [
+        "commerce.product_media",
+        "5",
+        "/api/media/9104",
+        "13",
+        "2"
+      ],
+      "maintenanceBackupNotOverwritingNewOrders": true
+    }
+  ],
+  "allPassed": true
+}

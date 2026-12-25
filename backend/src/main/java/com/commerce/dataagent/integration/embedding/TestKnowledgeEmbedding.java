@@ -10,7 +10,7 @@ import org.springframework.ai.embedding.EmbeddingResponse;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
-/** 仅在索引集成测试中启用，用稳定词元向量验证真实 Milvus 的持久化与过滤。 */
+/** 仅在索引集成测试中启用，用稳定词元向量验证真实 pgvector 的持久化与过滤。 */
 @Component
 @Profile("knowledge-index-test")
 public class TestKnowledgeEmbedding implements KnowledgeEmbeddingModel {

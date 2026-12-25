@@ -38,6 +38,8 @@ export type OrderDetail = OrderSummary & {
   refunds: { id: number; reason: string; status: 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'REFUNDED' | 'FAILED';
     requestedAt: string; reviewedBy: string | null; reviewReason: string | null; reviewedAt: string | null;
     refundedAt: string | null; refundedAmount: number | null }[];
+  paymentAttempts?: { attemptNo: number; amount: number; status: string;
+    failureCode: string | null; requestedAt: string }[];
 };
 
 export type Checkout = { items: { skuId: number; quantity: number; unitPrice: number }[]; address: Address };
@@ -45,7 +47,8 @@ export type Checkout = { items: { skuId: number; quantity: number; unitPrice: nu
 export type FieldIssue = { path: string; code: string; message: string };
 
 export class TradeError extends Error {
-  constructor(readonly status: number, message: string, readonly issues?: FieldIssue[]) {
+  constructor(readonly status: number, message: string, readonly issues?: FieldIssue[],
+    readonly properties?: Record<string, unknown>) {
     super(message);
   }
 }
@@ -57,11 +60,14 @@ async function problemError(response: Response): Promise<TradeError> {
         Boolean(item && typeof item === 'object' && typeof (item as FieldIssue).path === 'string'
           && typeof (item as FieldIssue).message === 'string'))
     : undefined;
-  return new TradeError(response.status, problem?.detail ?? '操作未成功，请重试。', issues);
+  return new TradeError(response.status, problem?.detail ?? '操作未成功，请重试。', issues,
+    problem && typeof problem === 'object' ? problem : undefined);
 }
 
 async function read<T>(response: Response): Promise<T> {
   if (!response.ok) throw await problemError(response);
+  // 204 无响应体，直接返回，避免对空响应调用 json() 抛错。
+  if (response.status === 204) return undefined as T;
   return response.json();
 }
 
@@ -72,7 +78,7 @@ export type TradeClient = {
   deleteTrade?(path: string, ifMatch?: string): Promise<void>;
 };
 
-export function createTradeClient(request: typeof fetch = fetch, isCurrent: () => boolean = () => true): TradeClient {
+export function createTradeClient(request: typeof fetch = fetch, isCurrent: () => boolean = () => true): Required<TradeClient> {
   function checkCurrent() {
     if (!isCurrent()) throw new TradeError(401, '登录会话已结束，请重新登录。');
   }

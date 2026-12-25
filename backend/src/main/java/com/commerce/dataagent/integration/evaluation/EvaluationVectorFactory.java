@@ -1,14 +1,14 @@
 package com.commerce.dataagent.integration.evaluation;
 import com.commerce.dataagent.integration.embedding.KnowledgeEmbeddingModel;
-import io.milvus.client.MilvusServiceClient;
+import com.commerce.dataagent.mapper.vector.PgVectorMapper;
 import org.springframework.stereotype.Component;
 
-/** 将外部 Milvus 客户端留在 integration，业务服务只取得索引适配器。 */
+/** 将向量 MyBatis 访问留在 integration，业务服务只取得索引适配器。 */
 @Component
 public final class EvaluationVectorFactory {
-    private final MilvusServiceClient client;
+    private final PgVectorMapper client;
     private final KnowledgeEmbeddingModel embedding;
-    public EvaluationVectorFactory(MilvusServiceClient client,KnowledgeEmbeddingModel embedding) {
+    public EvaluationVectorFactory(PgVectorMapper client,KnowledgeEmbeddingModel embedding) {
         this.client=client;this.embedding=embedding;
     }
     public EvaluationKnowledgeVectorIndex knowledge(String namespace) {

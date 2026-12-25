@@ -22,16 +22,14 @@ import org.springframework.transaction.annotation.Transactional;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest(classes = CommerceApplication.class, properties = {
-    "spring.datasource.url=jdbc:mysql://127.0.0.1:13319/commerce?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true",
-    "spring.datasource.username=commerce", "spring.datasource.password=commerce-test",
+    "spring.datasource.url=jdbc:postgresql://127.0.0.1:15439/commerce_business_test",
+    "spring.datasource.username=commerce_app", "spring.datasource.password=app-test",
     "commerce.knowledge.poll-delay=600000"
 })
 @ActiveProfiles({"demo", "agent-model-test", "knowledge-index-test"})
-@EnabledIfEnvironmentVariable(named = "COMMERCE_BUSINESS_IT", matches = "true")
+@EnabledIfEnvironmentVariable(named = "COMMERCE_PG_BUSINESS_IT", matches = "true")
 @Transactional
 class CommerceLifecycleTest {
-    @org.springframework.test.context.bean.override.mockito.MockitoBean(name="knowledgeMilvusClient")
-    io.milvus.client.MilvusServiceClient milvus;
     @org.springframework.test.context.bean.override.mockito.MockitoBean
     com.commerce.dataagent.integration.payment.SimulatedFundsGateway funds;
     @Autowired CheckoutService checkout;
@@ -106,7 +104,7 @@ class CommerceLifecycleTest {
     @Test
     void refusesExpiredPaymentAndRecordsReceiptTime() {
         OrderDetailVO order=order();
-        jdbc.update("UPDATE orders SET payment_expires_at=TIMESTAMPADD(SECOND,-1,CURRENT_TIMESTAMP(6)) WHERE order_number=?",order.orderNumber());
+        jdbc.update("UPDATE orders SET payment_expires_at=CURRENT_TIMESTAMP(6) - INTERVAL '1 second' WHERE order_number=?",order.orderNumber());
         assertThrows(OrderFailure.class,()->lifecycle.pay(order.orderNumber(),"customer-a"));
         assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM order_events WHERE order_id=?",Integer.class,id(order.orderNumber())));
         OrderDetailVO next=order(); lifecycle.pay(next.orderNumber(),"customer-a");

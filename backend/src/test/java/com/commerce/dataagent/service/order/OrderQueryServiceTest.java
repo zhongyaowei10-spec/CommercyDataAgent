@@ -25,7 +25,8 @@ class OrderQueryServiceTest {
 
     private final CustomerOrderMapper orders = mock(CustomerOrderMapper.class);
     private final FulfillmentMapper fulfillment = mock(FulfillmentMapper.class);
-    private final OrderQueryService queries = new OrderQueryService(mock(CatalogMapper.class), orders, fulfillment);
+    private final OrderQueryService queries = new OrderQueryService(mock(CatalogMapper.class), orders, fulfillment,
+            mock(com.commerce.dataagent.mapper.FundsAttemptMapper.class));
 
     @Test
     void legacyOrderRetainsNullFieldsAndUnmodifiableCollections() {

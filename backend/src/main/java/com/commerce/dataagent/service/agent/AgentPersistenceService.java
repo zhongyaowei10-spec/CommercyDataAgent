@@ -55,6 +55,7 @@ public class AgentPersistenceService {
         turn.setStatus(run.getRoute().name());
         turn.setDurationMs(run.getDurationMs());
         turn.setSnapshotJson(snapshot(run));
+        turn.setTraceId(com.commerce.dataagent.integration.observability.ObservationContext.currentTraceId());
         mapper.insertTurn(turn);
         run.setTurnId(turn.getId());
         if (run.getReleaseVersion()!=null && run.getSqlAsOf()!=null && run.getChatIntent()!=null

@@ -7,6 +7,6 @@ document.body.classList.add('theme-shop');
 
 createApp({
   render: () => h(AccessScreen, { area: 'shop' }, {
-    default: ({ session, signOut }) => h(ShopScreen, { session, signOut }),
+    default: ({ session, signOut, endSession }) => h(ShopScreen, { session, signOut, endSession }),
   }),
 }).mount('#app');

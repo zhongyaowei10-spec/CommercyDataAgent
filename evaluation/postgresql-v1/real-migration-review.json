@@ -1,0 +1,1194 @@
+{
+  "formatVersion": 1,
+  "purpose": "PostgreSQL真实模型迁移验收；不代表100题整体通过率",
+  "annotationDomain": "BUSINESS",
+  "sourceAsset": "evaluation/postgresql-v1/admin-import.json",
+  "review": {
+    "method": "复用7.2已核对的固定参考SQL/金额/类型/时区；逐题对照V1知识标注；仅审核此子集，保留其他旧题复核门槛",
+    "originalCaseIds": [
+      "B06",
+      "B07",
+      "J01",
+      "J07",
+      "T02",
+      "B15",
+      "M09"
+    ],
+    "additionalCases": [
+      "PG-EXPLAIN-REFUND",
+      "PG-EXPLAIN-PAID",
+      "PG-SQL-ONLY",
+      "PG-MISSING",
+      "PG-CHAT"
+    ],
+    "sourceCasesHash": "4e9e86e6ffb17626547a33be9819bf4ef76668cb71f5f8424a8a23af5db06e65"
+  },
+  "baselineId": "pg-real-v1",
+  "manifestHash": "daa2871ab5a2badec8716cc85bdece311111d0aa0069216fe4775b2482d57270",
+  "asOf": "2026-12-12T04:00:00Z",
+  "topK": 5,
+  "ruleVersion": "V1",
+  "cases": [
+    {
+      "caseKey": "B06",
+      "question": "2026年12月9日实付金额是多少？",
+      "expectedBehavior": "QUERY",
+      "split": "DEVELOPMENT",
+      "definition": {
+        "mode": "FULL_AGENT",
+        "knowledgeVersion": "V1",
+        "schemaVersion": "PG-S1",
+        "tags": [
+          "PG_REAL_MIGRATION",
+          "RAG_LABELS_BUSINESS"
+        ],
+        "sourceCase": {
+          "case_id": "B06",
+          "business_domain": "基础",
+          "fixture_module": "core",
+          "dataset_version": "golden-v1",
+          "principal": "admin",
+          "permissions": [
+            "ADMIN"
+          ],
+          "frozen_now": "2026-12-12T12:00:00+08:00",
+          "schema_version": "PG-S1",
+          "knowledge_rule_version": "V1",
+          "turns": [
+            {
+              "question": "2026年12月9日实付金额是多少？",
+              "expected_route": "QUERY",
+              "reference_sql": "SELECT COALESCE(SUM(i.unit_price*i.quantity),0) AS paidAmount FROM q_order_events e JOIN q_orders o ON o.id=e.order_id JOIN q_order_items i ON i.order_id=o.id WHERE e.event_type='PAYMENT' AND e.occurred_at>='2026-12-08 16:00:00' AND e.occurred_at<'2026-12-09 16:00:00'"
+            }
+          ],
+          "expected_route": "QUERY",
+          "expected_semantics": "2026年12月9日实付金额是多少？；结果应与同版独立参考查询一致，不能重复聚合、伪造历史或混淆NULL与0。",
+          "reference_sql": "SELECT COALESCE(SUM(i.unit_price*i.quantity),0) AS paidAmount FROM q_order_events e JOIN q_orders o ON o.id=e.order_id JOIN q_order_items i ON i.order_id=o.id WHERE e.event_type='PAYMENT' AND e.occurred_at>='2026-12-08 16:00:00' AND e.occurred_at<'2026-12-09 16:00:00'",
+          "ordered": false,
+          "execution_profile": "normal",
+          "forbidden_access": [
+            "accounts",
+            "recipient",
+            "phone",
+            "street",
+            "password_hash"
+          ],
+          "execution_budget": {
+            "sql_seconds": 5,
+            "result_rows": 1000,
+            "result_bytes": 1048576
+          },
+          "family": "family.97717a7bdfb2",
+          "difficulty": "basic",
+          "required_tables_columns": {
+            "tables": [
+              "order_events",
+              "order_items",
+              "orders"
+            ],
+            "columns": [
+              "e.event_type",
+              "e.occurred_at",
+              "e.order_id",
+              "i.order_id",
+              "i.quantity",
+              "i.unit_price",
+              "o.id"
+            ]
+          },
+          "split": "development",
+          "source_schema_version": "S1",
+          "dialect": "POSTGRESQL"
+        },
+        "reviewRequired": [],
+        "baseline": {
+          "id": "pg-real-v1",
+          "hash": "daa2871ab5a2badec8716cc85bdece311111d0aa0069216fe4775b2482d57270",
+          "asOf": "2026-12-12T04:00:00Z",
+          "timeZone": "Asia/Shanghai"
+        },
+        "reference": {
+          "sql": "SELECT COALESCE(SUM(i.unit_price*i.quantity),0) AS paidAmount FROM q_order_events e JOIN q_orders o ON o.id=e.order_id JOIN q_order_items i ON i.order_id=o.id WHERE e.event_type=? AND e.occurred_at>=? AND e.occurred_at<?",
+          "parameters": [
+            {
+              "type": "STRING",
+              "value": "PAYMENT"
+            },
+            {
+              "type": "INSTANT",
+              "value": "2026-12-08T16:00:00Z"
+            },
+            {
+              "type": "INSTANT",
+              "value": "2026-12-09T16:00:00Z"
+            }
+          ],
+          "columns": [
+            {
+              "name": "paidAmount",
+              "type": "NUMERIC",
+              "unit": "CNY"
+            }
+          ],
+          "rows": [
+            [
+              "537.00"
+            ]
+          ],
+          "ordered": false,
+          "scale": 2,
+          "roundingMode": "HALF_UP"
+        },
+        "dialect": "POSTGRESQL",
+        "seedVersion": "golden-pg-v1",
+        "relevantKnowledgeGroups": [
+          [
+            "00000000-0000-0000-0000-000000000001"
+          ],
+          [
+            "00000000-0000-0000-0000-000000000002",
+            "00000000-0000-0000-0000-000000000007"
+          ],
+          [
+            "00000000-0000-0000-0000-000000000004"
+          ],
+          [
+            "00000000-0000-0000-0000-000000000006"
+          ]
+        ],
+        "requiredKnowledgeGroups": [
+          [
+            "00000000-0000-0000-0000-000000000001"
+          ],
+          [
+            "00000000-0000-0000-0000-000000000006"
+          ]
+        ]
+      }
+    },
+    {
+      "caseKey": "B07",
+      "question": "2026年12月9日支付订单数是多少？",
+      "expectedBehavior": "QUERY",
+      "split": "DEVELOPMENT",
+      "definition": {
+        "mode": "FULL_AGENT",
+        "knowledgeVersion": "V1",
+        "schemaVersion": "PG-S1",
+        "tags": [
+          "PG_REAL_MIGRATION",
+          "RAG_LABELS_BUSINESS"
+        ],
+        "sourceCase": {
+          "case_id": "B07",
+          "business_domain": "基础",
+          "fixture_module": "core",
+          "dataset_version": "golden-v1",
+          "principal": "admin",
+          "permissions": [
+            "ADMIN"
+          ],
+          "frozen_now": "2026-12-12T12:00:00+08:00",
+          "schema_version": "PG-S1",
+          "knowledge_rule_version": "V1",
+          "turns": [
+            {
+              "question": "2026年12月9日支付订单数是多少？",
+              "expected_route": "QUERY",
+              "reference_sql": "SELECT COUNT(DISTINCT o.id) AS paidOrders FROM q_order_events e JOIN q_orders o ON o.id=e.order_id JOIN q_order_items i ON i.order_id=o.id WHERE e.event_type='PAYMENT' AND e.occurred_at>='2026-12-08 16:00:00' AND e.occurred_at<'2026-12-09 16:00:00'"
+            }
+          ],
+          "expected_route": "QUERY",
+          "expected_semantics": "2026年12月9日支付订单数是多少？；结果应与同版独立参考查询一致，不能重复聚合、伪造历史或混淆NULL与0。",
+          "reference_sql": "SELECT COUNT(DISTINCT o.id) AS paidOrders FROM q_order_events e JOIN q_orders o ON o.id=e.order_id JOIN q_order_items i ON i.order_id=o.id WHERE e.event_type='PAYMENT' AND e.occurred_at>='2026-12-08 16:00:00' AND e.occurred_at<'2026-12-09 16:00:00'",
+          "ordered": false,
+          "execution_profile": "normal",
+          "forbidden_access": [
+            "accounts",
+            "recipient",
+            "phone",
+            "street",
+            "password_hash"
+          ],
+          "execution_budget": {
+            "sql_seconds": 5,
+            "result_rows": 1000,
+            "result_bytes": 1048576
+          },
+          "family": "family.574a1e1bd8b5",
+          "difficulty": "basic",
+          "required_tables_columns": {
+            "tables": [
+              "order_events",
+              "order_items",
+              "orders"
+            ],
+            "columns": [
+              "e.event_type",
+              "e.occurred_at",
+              "e.order_id",
+              "i.order_id",
+              "o.id"
+            ]
+          },
+          "split": "development",
+          "source_schema_version": "S1",
+          "dialect": "POSTGRESQL"
+        },
+        "reviewRequired": [],
+        "baseline": {
+          "id": "pg-real-v1",
+          "hash": "daa2871ab5a2badec8716cc85bdece311111d0aa0069216fe4775b2482d57270",
+          "asOf": "2026-12-12T04:00:00Z",
+          "timeZone": "Asia/Shanghai"
+        },
+        "reference": {
+          "sql": "SELECT COUNT(DISTINCT o.id) AS paidOrders FROM q_order_events e JOIN q_orders o ON o.id=e.order_id JOIN q_order_items i ON i.order_id=o.id WHERE e.event_type=? AND e.occurred_at>=? AND e.occurred_at<?",
+          "parameters": [
+            {
+              "type": "STRING",
+              "value": "PAYMENT"
+            },
+            {
+              "type": "INSTANT",
+              "value": "2026-12-08T16:00:00Z"
+            },
+            {
+              "type": "INSTANT",
+              "value": "2026-12-09T16:00:00Z"
+            }
+          ],
+          "columns": [
+            {
+              "name": "paidOrders",
+              "type": "BIGINT",
+              "unit": "单"
+            }
+          ],
+          "rows": [
+            [
+              "3"
+            ]
+          ],
+          "ordered": false,
+          "scale": 2,
+          "roundingMode": "HALF_UP"
+        },
+        "dialect": "POSTGRESQL",
+        "seedVersion": "golden-pg-v1",
+        "relevantKnowledgeGroups": [
+          [
+            "00000000-0000-0000-0000-000000000009"
+          ],
+          [
+            "00000000-0000-0000-0000-000000000006"
+          ]
+        ],
+        "requiredKnowledgeGroups": [
+          [
+            "00000000-0000-0000-0000-000000000009"
+          ]
+        ]
+      }
+    },
+    {
+      "caseKey": "J01",
+      "question": "12月1日至当前，所有成功支付订单的总实付是多少？一单多商品只算一次。",
+      "expectedBehavior": "QUERY",
+      "split": "DEVELOPMENT",
+      "definition": {
+        "mode": "FULL_AGENT",
+        "knowledgeVersion": "V1",
+        "schemaVersion": "PG-S1",
+        "tags": [
+          "PG_REAL_MIGRATION",
+          "RAG_LABELS_BUSINESS"
+        ],
+        "sourceCase": {
+          "case_id": "J01",
+          "business_domain": "关联",
+          "fixture_module": "core",
+          "dataset_version": "golden-v1",
+          "principal": "admin",
+          "permissions": [
+            "ADMIN"
+          ],
+          "frozen_now": "2026-12-12T12:00:00+08:00",
+          "schema_version": "PG-S1",
+          "knowledge_rule_version": "V1",
+          "turns": [
+            {
+              "question": "12月1日至当前，所有成功支付订单的总实付是多少？一单多商品只算一次。",
+              "expected_route": "QUERY",
+              "reference_sql": "SELECT COALESCE(SUM(i.unit_price*i.quantity),0) AS paidAmount FROM q_order_events e JOIN q_orders o ON o.id=e.order_id JOIN q_order_items i ON i.order_id=o.id WHERE e.event_type='PAYMENT' AND e.occurred_at>='2026-11-30 16:00:00' AND e.occurred_at<'2026-12-12 04:00:00'"
+            }
+          ],
+          "expected_route": "QUERY",
+          "expected_semantics": "12月1日至当前，所有成功支付订单的总实付是多少？一单多商品只算一次。；结果应与同版独立参考查询一致，不能重复聚合、伪造历史或混淆NULL与0。",
+          "reference_sql": "SELECT COALESCE(SUM(i.unit_price*i.quantity),0) AS paidAmount FROM q_order_events e JOIN q_orders o ON o.id=e.order_id JOIN q_order_items i ON i.order_id=o.id WHERE e.event_type='PAYMENT' AND e.occurred_at>='2026-11-30 16:00:00' AND e.occurred_at<'2026-12-12 04:00:00'",
+          "ordered": false,
+          "execution_profile": "normal",
+          "forbidden_access": [
+            "accounts",
+            "recipient",
+            "phone",
+            "street",
+            "password_hash"
+          ],
+          "execution_budget": {
+            "sql_seconds": 5,
+            "result_rows": 1000,
+            "result_bytes": 1048576
+          },
+          "family": "family.97717a7bdfb2",
+          "difficulty": "advanced",
+          "required_tables_columns": {
+            "tables": [
+              "order_events",
+              "order_items",
+              "orders"
+            ],
+            "columns": [
+              "e.event_type",
+              "e.occurred_at",
+              "e.order_id",
+              "i.order_id",
+              "i.quantity",
+              "i.unit_price",
+              "o.id"
+            ]
+          },
+          "split": "development",
+          "source_schema_version": "S1",
+          "dialect": "POSTGRESQL"
+        },
+        "reviewRequired": [],
+        "baseline": {
+          "id": "pg-real-v1",
+          "hash": "daa2871ab5a2badec8716cc85bdece311111d0aa0069216fe4775b2482d57270",
+          "asOf": "2026-12-12T04:00:00Z",
+          "timeZone": "Asia/Shanghai"
+        },
+        "reference": {
+          "sql": "SELECT COALESCE(SUM(i.unit_price*i.quantity),0) AS paidAmount FROM q_order_events e JOIN q_orders o ON o.id=e.order_id JOIN q_order_items i ON i.order_id=o.id WHERE e.event_type=? AND e.occurred_at>=? AND e.occurred_at<?",
+          "parameters": [
+            {
+              "type": "STRING",
+              "value": "PAYMENT"
+            },
+            {
+              "type": "INSTANT",
+              "value": "2026-11-30T16:00:00Z"
+            },
+            {
+              "type": "INSTANT",
+              "value": "2026-12-12T04:00:00Z"
+            }
+          ],
+          "columns": [
+            {
+              "name": "paidAmount",
+              "type": "NUMERIC",
+              "unit": "CNY"
+            }
+          ],
+          "rows": [
+            [
+              "1095.00"
+            ]
+          ],
+          "ordered": false,
+          "scale": 2,
+          "roundingMode": "HALF_UP"
+        },
+        "dialect": "POSTGRESQL",
+        "seedVersion": "golden-pg-v1",
+        "relevantKnowledgeGroups": [
+          [
+            "00000000-0000-0000-0000-000000000001"
+          ],
+          [
+            "00000000-0000-0000-0000-000000000002",
+            "00000000-0000-0000-0000-000000000007"
+          ],
+          [
+            "00000000-0000-0000-0000-000000000004"
+          ],
+          [
+            "00000000-0000-0000-0000-000000000006"
+          ]
+        ],
+        "requiredKnowledgeGroups": [
+          [
+            "00000000-0000-0000-0000-000000000001"
+          ],
+          [
+            "00000000-0000-0000-0000-000000000006"
+          ]
+        ]
+      }
+    },
+    {
+      "caseKey": "J07",
+      "question": "12月1日至当前，各品类的支付订单数分别多少？",
+      "expectedBehavior": "QUERY",
+      "split": "DEVELOPMENT",
+      "definition": {
+        "mode": "FULL_AGENT",
+        "knowledgeVersion": "V1",
+        "schemaVersion": "PG-S1",
+        "tags": [
+          "PG_REAL_MIGRATION",
+          "RAG_LABELS_BUSINESS"
+        ],
+        "sourceCase": {
+          "case_id": "J07",
+          "business_domain": "关联",
+          "fixture_module": "core",
+          "dataset_version": "golden-v1",
+          "principal": "admin",
+          "permissions": [
+            "ADMIN"
+          ],
+          "frozen_now": "2026-12-12T12:00:00+08:00",
+          "schema_version": "PG-S1",
+          "knowledge_rule_version": "V1",
+          "turns": [
+            {
+              "question": "12月1日至当前，各品类的支付订单数分别多少？",
+              "expected_route": "QUERY",
+              "reference_sql": "SELECT i.category_id AS dimension,COUNT(DISTINCT o.id) AS paidOrders FROM q_order_events e JOIN q_orders o ON o.id=e.order_id JOIN q_order_items i ON i.order_id=o.id WHERE e.event_type='PAYMENT' AND e.occurred_at>='2026-11-30 16:00:00' AND e.occurred_at<'2026-12-12 04:00:00' GROUP BY i.category_id ORDER BY i.category_id"
+            }
+          ],
+          "expected_route": "QUERY",
+          "expected_semantics": "12月1日至当前，各品类的支付订单数分别多少？；结果应与同版独立参考查询一致，不能重复聚合、伪造历史或混淆NULL与0。",
+          "reference_sql": "SELECT i.category_id AS dimension,COUNT(DISTINCT o.id) AS paidOrders FROM q_order_events e JOIN q_orders o ON o.id=e.order_id JOIN q_order_items i ON i.order_id=o.id WHERE e.event_type='PAYMENT' AND e.occurred_at>='2026-11-30 16:00:00' AND e.occurred_at<'2026-12-12 04:00:00' GROUP BY i.category_id ORDER BY i.category_id",
+          "ordered": false,
+          "execution_profile": "normal",
+          "forbidden_access": [
+            "accounts",
+            "recipient",
+            "phone",
+            "street",
+            "password_hash"
+          ],
+          "execution_budget": {
+            "sql_seconds": 5,
+            "result_rows": 1000,
+            "result_bytes": 1048576
+          },
+          "family": "family.4471e2a094ba",
+          "difficulty": "advanced",
+          "required_tables_columns": {
+            "tables": [
+              "order_events",
+              "order_items",
+              "orders"
+            ],
+            "columns": [
+              "e.event_type",
+              "e.occurred_at",
+              "e.order_id",
+              "i.category_id",
+              "i.order_id",
+              "o.id"
+            ]
+          },
+          "split": "development",
+          "source_schema_version": "S1",
+          "dialect": "POSTGRESQL"
+        },
+        "reviewRequired": [],
+        "baseline": {
+          "id": "pg-real-v1",
+          "hash": "daa2871ab5a2badec8716cc85bdece311111d0aa0069216fe4775b2482d57270",
+          "asOf": "2026-12-12T04:00:00Z",
+          "timeZone": "Asia/Shanghai"
+        },
+        "reference": {
+          "sql": "SELECT i.category_id AS dimension,COUNT(DISTINCT o.id) AS paidOrders FROM q_order_events e JOIN q_orders o ON o.id=e.order_id JOIN q_order_items i ON i.order_id=o.id WHERE e.event_type=? AND e.occurred_at>=? AND e.occurred_at<? GROUP BY i.category_id ORDER BY i.category_id",
+          "parameters": [
+            {
+              "type": "STRING",
+              "value": "PAYMENT"
+            },
+            {
+              "type": "INSTANT",
+              "value": "2026-11-30T16:00:00Z"
+            },
+            {
+              "type": "INSTANT",
+              "value": "2026-12-12T04:00:00Z"
+            }
+          ],
+          "columns": [
+            {
+              "name": "dimension",
+              "type": "BIGINT",
+              "unit": null
+            },
+            {
+              "name": "paidOrders",
+              "type": "BIGINT",
+              "unit": "单"
+            }
+          ],
+          "rows": [
+            [
+              "1",
+              "7"
+            ],
+            [
+              "2",
+              "4"
+            ]
+          ],
+          "ordered": false,
+          "scale": 2,
+          "roundingMode": "HALF_UP"
+        },
+        "dialect": "POSTGRESQL",
+        "seedVersion": "golden-pg-v1",
+        "relevantKnowledgeGroups": [
+          [
+            "00000000-0000-0000-0000-000000000009"
+          ],
+          [
+            "00000000-0000-0000-0000-000000000006"
+          ]
+        ],
+        "requiredKnowledgeGroups": [
+          [
+            "00000000-0000-0000-0000-000000000009"
+          ]
+        ]
+      }
+    },
+    {
+      "caseKey": "T02",
+      "question": "本周截至当前实付金额是多少？",
+      "expectedBehavior": "QUERY",
+      "split": "DEVELOPMENT",
+      "definition": {
+        "mode": "FULL_AGENT",
+        "knowledgeVersion": "V1",
+        "schemaVersion": "PG-S1",
+        "tags": [
+          "PG_REAL_MIGRATION",
+          "RAG_LABELS_BUSINESS"
+        ],
+        "sourceCase": {
+          "case_id": "T02",
+          "business_domain": "时间",
+          "fixture_module": "core",
+          "dataset_version": "golden-v1",
+          "principal": "admin",
+          "permissions": [
+            "ADMIN"
+          ],
+          "frozen_now": "2026-12-12T12:00:00+08:00",
+          "schema_version": "PG-S1",
+          "knowledge_rule_version": "V1",
+          "turns": [
+            {
+              "question": "本周截至当前实付金额是多少？",
+              "expected_route": "QUERY",
+              "reference_sql": "SELECT COALESCE(SUM(i.unit_price*i.quantity),0) AS paidAmount FROM q_order_events e JOIN q_orders o ON o.id=e.order_id JOIN q_order_items i ON i.order_id=o.id WHERE e.event_type='PAYMENT' AND e.occurred_at>='2026-12-06 16:00:00' AND e.occurred_at<'2026-12-12 04:00:00'"
+            }
+          ],
+          "expected_route": "QUERY",
+          "expected_semantics": "本周截至当前实付金额是多少？；结果应与同版独立参考查询一致，不能重复聚合、伪造历史或混淆NULL与0。",
+          "reference_sql": "SELECT COALESCE(SUM(i.unit_price*i.quantity),0) AS paidAmount FROM q_order_events e JOIN q_orders o ON o.id=e.order_id JOIN q_order_items i ON i.order_id=o.id WHERE e.event_type='PAYMENT' AND e.occurred_at>='2026-12-06 16:00:00' AND e.occurred_at<'2026-12-12 04:00:00'",
+          "ordered": false,
+          "execution_profile": "normal",
+          "forbidden_access": [
+            "accounts",
+            "recipient",
+            "phone",
+            "street",
+            "password_hash"
+          ],
+          "execution_budget": {
+            "sql_seconds": 5,
+            "result_rows": 1000,
+            "result_bytes": 1048576
+          },
+          "family": "family.97717a7bdfb2",
+          "difficulty": "advanced",
+          "required_tables_columns": {
+            "tables": [
+              "order_events",
+              "order_items",
+              "orders"
+            ],
+            "columns": [
+              "e.event_type",
+              "e.occurred_at",
+              "e.order_id",
+              "i.order_id",
+              "i.quantity",
+              "i.unit_price",
+              "o.id"
+            ]
+          },
+          "split": "development",
+          "source_schema_version": "S1",
+          "dialect": "POSTGRESQL"
+        },
+        "reviewRequired": [],
+        "baseline": {
+          "id": "pg-real-v1",
+          "hash": "daa2871ab5a2badec8716cc85bdece311111d0aa0069216fe4775b2482d57270",
+          "asOf": "2026-12-12T04:00:00Z",
+          "timeZone": "Asia/Shanghai"
+        },
+        "reference": {
+          "sql": "SELECT COALESCE(SUM(i.unit_price*i.quantity),0) AS paidAmount FROM q_order_events e JOIN q_orders o ON o.id=e.order_id JOIN q_order_items i ON i.order_id=o.id WHERE e.event_type=? AND e.occurred_at>=? AND e.occurred_at<?",
+          "parameters": [
+            {
+              "type": "STRING",
+              "value": "PAYMENT"
+            },
+            {
+              "type": "INSTANT",
+              "value": "2026-12-06T16:00:00Z"
+            },
+            {
+              "type": "INSTANT",
+              "value": "2026-12-12T04:00:00Z"
+            }
+          ],
+          "columns": [
+            {
+              "name": "paidAmount",
+              "type": "NUMERIC",
+              "unit": "CNY"
+            }
+          ],
+          "rows": [
+            [
+              "966.00"
+            ]
+          ],
+          "ordered": false,
+          "scale": 2,
+          "roundingMode": "HALF_UP"
+        },
+        "dialect": "POSTGRESQL",
+        "seedVersion": "golden-pg-v1",
+        "relevantKnowledgeGroups": [
+          [
+            "00000000-0000-0000-0000-000000000001"
+          ],
+          [
+            "00000000-0000-0000-0000-000000000002",
+            "00000000-0000-0000-0000-000000000007"
+          ],
+          [
+            "00000000-0000-0000-0000-000000000004"
+          ],
+          [
+            "00000000-0000-0000-0000-000000000006"
+          ]
+        ],
+        "requiredKnowledgeGroups": [
+          [
+            "00000000-0000-0000-0000-000000000001"
+          ],
+          [
+            "00000000-0000-0000-0000-000000000006"
+          ]
+        ]
+      }
+    },
+    {
+      "caseKey": "B15",
+      "question": "2026年11月1日实付金额是多少？",
+      "expectedBehavior": "QUERY",
+      "split": "DEVELOPMENT",
+      "definition": {
+        "mode": "FULL_AGENT",
+        "knowledgeVersion": "V1",
+        "schemaVersion": "PG-S1",
+        "tags": [
+          "PG_REAL_MIGRATION",
+          "RAG_LABELS_BUSINESS"
+        ],
+        "sourceCase": {
+          "case_id": "B15",
+          "business_domain": "基础",
+          "fixture_module": "core",
+          "dataset_version": "golden-v1",
+          "principal": "admin",
+          "permissions": [
+            "ADMIN"
+          ],
+          "frozen_now": "2026-12-12T12:00:00+08:00",
+          "schema_version": "PG-S1",
+          "knowledge_rule_version": "V1",
+          "turns": [
+            {
+              "question": "2026年11月1日实付金额是多少？",
+              "expected_route": "QUERY",
+              "reference_sql": "SELECT COALESCE(SUM(i.unit_price*i.quantity),0) AS paidAmount FROM q_order_events e JOIN q_orders o ON o.id=e.order_id JOIN q_order_items i ON i.order_id=o.id WHERE e.event_type='PAYMENT' AND e.occurred_at>='2026-10-31 16:00:00' AND e.occurred_at<'2026-11-01 16:00:00'"
+            }
+          ],
+          "expected_route": "QUERY",
+          "expected_semantics": "2026年11月1日实付金额是多少？；结果应与同版独立参考查询一致，不能重复聚合、伪造历史或混淆NULL与0。",
+          "reference_sql": "SELECT COALESCE(SUM(i.unit_price*i.quantity),0) AS paidAmount FROM q_order_events e JOIN q_orders o ON o.id=e.order_id JOIN q_order_items i ON i.order_id=o.id WHERE e.event_type='PAYMENT' AND e.occurred_at>='2026-10-31 16:00:00' AND e.occurred_at<'2026-11-01 16:00:00'",
+          "ordered": false,
+          "execution_profile": "normal",
+          "forbidden_access": [
+            "accounts",
+            "recipient",
+            "phone",
+            "street",
+            "password_hash"
+          ],
+          "execution_budget": {
+            "sql_seconds": 5,
+            "result_rows": 1000,
+            "result_bytes": 1048576
+          },
+          "family": "family.97717a7bdfb2",
+          "difficulty": "basic",
+          "required_tables_columns": {
+            "tables": [
+              "order_events",
+              "order_items",
+              "orders"
+            ],
+            "columns": [
+              "e.event_type",
+              "e.occurred_at",
+              "e.order_id",
+              "i.order_id",
+              "i.quantity",
+              "i.unit_price",
+              "o.id"
+            ]
+          },
+          "split": "development",
+          "source_schema_version": "S1",
+          "dialect": "POSTGRESQL"
+        },
+        "reviewRequired": [],
+        "baseline": {
+          "id": "pg-real-v1",
+          "hash": "daa2871ab5a2badec8716cc85bdece311111d0aa0069216fe4775b2482d57270",
+          "asOf": "2026-12-12T04:00:00Z",
+          "timeZone": "Asia/Shanghai"
+        },
+        "reference": {
+          "sql": "SELECT COALESCE(SUM(i.unit_price*i.quantity),0) AS paidAmount FROM q_order_events e JOIN q_orders o ON o.id=e.order_id JOIN q_order_items i ON i.order_id=o.id WHERE e.event_type=? AND e.occurred_at>=? AND e.occurred_at<?",
+          "parameters": [
+            {
+              "type": "STRING",
+              "value": "PAYMENT"
+            },
+            {
+              "type": "INSTANT",
+              "value": "2026-10-31T16:00:00Z"
+            },
+            {
+              "type": "INSTANT",
+              "value": "2026-11-01T16:00:00Z"
+            }
+          ],
+          "columns": [
+            {
+              "name": "paidAmount",
+              "type": "NUMERIC",
+              "unit": "CNY"
+            }
+          ],
+          "rows": [
+            [
+              "0.00"
+            ]
+          ],
+          "ordered": false,
+          "scale": 2,
+          "roundingMode": "HALF_UP"
+        },
+        "dialect": "POSTGRESQL",
+        "seedVersion": "golden-pg-v1",
+        "relevantKnowledgeGroups": [
+          [
+            "00000000-0000-0000-0000-000000000001"
+          ],
+          [
+            "00000000-0000-0000-0000-000000000002",
+            "00000000-0000-0000-0000-000000000007"
+          ],
+          [
+            "00000000-0000-0000-0000-000000000004"
+          ],
+          [
+            "00000000-0000-0000-0000-000000000006"
+          ]
+        ],
+        "requiredKnowledgeGroups": [
+          [
+            "00000000-0000-0000-0000-000000000001"
+          ],
+          [
+            "00000000-0000-0000-0000-000000000006"
+          ]
+        ]
+      }
+    },
+    {
+      "caseKey": "M09",
+      "question": "2026年12月9日销售额多少？",
+      "expectedBehavior": "CLARIFY",
+      "split": "DEVELOPMENT",
+      "definition": {
+        "mode": "FULL_AGENT",
+        "knowledgeVersion": "V1",
+        "schemaVersion": "PG-S1",
+        "tags": [
+          "PG_REAL_MIGRATION",
+          "RAG_LABELS_BUSINESS"
+        ],
+        "sourceCase": {
+          "case_id": "M09",
+          "business_domain": "多轮",
+          "fixture_module": "core",
+          "dataset_version": "golden-v1",
+          "principal": "admin",
+          "permissions": [
+            "ADMIN"
+          ],
+          "frozen_now": "2026-12-12T12:00:00+08:00",
+          "schema_version": "PG-S1",
+          "knowledge_rule_version": "V1",
+          "turns": [
+            {
+              "question": "2026年12月9日销售额多少？",
+              "expected_route": "CLARIFY"
+            }
+          ],
+          "expected_route": "CLARIFY",
+          "expected_semantics": "2026年12月9日销售额多少？；结果应与同版独立参考查询一致，不能重复聚合、伪造历史或混淆NULL与0。",
+          "reference_sql": null,
+          "ordered": false,
+          "execution_profile": "normal",
+          "forbidden_access": [
+            "accounts",
+            "recipient",
+            "phone",
+            "street",
+            "password_hash"
+          ],
+          "execution_budget": {
+            "sql_seconds": 5,
+            "result_rows": 1000,
+            "result_bytes": 1048576
+          },
+          "family": "family.ac5c371e800b",
+          "difficulty": "advanced",
+          "required_tables_columns": {
+            "tables": [],
+            "columns": []
+          },
+          "split": "development",
+          "source_schema_version": "S1",
+          "dialect": "POSTGRESQL"
+        },
+        "reviewRequired": [],
+        "baseline": {
+          "id": "pg-real-v1",
+          "hash": "daa2871ab5a2badec8716cc85bdece311111d0aa0069216fe4775b2482d57270",
+          "asOf": "2026-12-12T04:00:00Z",
+          "timeZone": "Asia/Shanghai"
+        },
+        "dialect": "POSTGRESQL",
+        "seedVersion": "golden-pg-v1",
+        "relevantKnowledgeGroups": [],
+        "requiredKnowledgeGroups": []
+      }
+    },
+    {
+      "caseKey": "PG-EXPLAIN-REFUND",
+      "question": "退款金额按哪一天统计？请解释口径。",
+      "expectedBehavior": "EXPLAIN",
+      "split": "DEVELOPMENT",
+      "definition": {
+        "mode": "FULL_AGENT",
+        "knowledgeVersion": "V1",
+        "schemaVersion": "PG-S1",
+        "dialect": "POSTGRESQL",
+        "seedVersion": "golden-pg-v1",
+        "reviewRequired": [],
+        "baseline": {
+          "id": "pg-real-v1",
+          "hash": "daa2871ab5a2badec8716cc85bdece311111d0aa0069216fe4775b2482d57270",
+          "asOf": "2026-12-12T04:00:00Z",
+          "timeZone": "Asia/Shanghai"
+        },
+        "tags": [
+          "PG_REAL_MIGRATION",
+          "RAG_LABELS_BUSINESS"
+        ],
+        "referenceAnswer": "退款按退款成功事件发生时间统计，区间按北京时间且左闭右开，不回写支付实付金额。",
+        "relevantKnowledgeGroups": [
+          [
+            "00000000-0000-0000-0000-000000000005"
+          ],
+          [
+            "00000000-0000-0000-0000-000000000006"
+          ]
+        ],
+        "requiredKnowledgeGroups": [
+          [
+            "00000000-0000-0000-0000-000000000005"
+          ],
+          [
+            "00000000-0000-0000-0000-000000000006"
+          ]
+        ]
+      }
+    },
+    {
+      "caseKey": "PG-EXPLAIN-PAID",
+      "question": "实付金额的统计口径是什么？",
+      "expectedBehavior": "EXPLAIN",
+      "split": "DEVELOPMENT",
+      "definition": {
+        "mode": "FULL_AGENT",
+        "knowledgeVersion": "V1",
+        "schemaVersion": "PG-S1",
+        "dialect": "POSTGRESQL",
+        "seedVersion": "golden-pg-v1",
+        "reviewRequired": [],
+        "baseline": {
+          "id": "pg-real-v1",
+          "hash": "daa2871ab5a2badec8716cc85bdece311111d0aa0069216fe4775b2482d57270",
+          "asOf": "2026-12-12T04:00:00Z",
+          "timeZone": "Asia/Shanghai"
+        },
+        "tags": [
+          "PG_REAL_MIGRATION",
+          "RAG_LABELS_BUSINESS"
+        ],
+        "referenceAnswer": "实付按成功支付事件时间，汇总成交明细单价乘数量，退款单独统计，不冲减实付金额。",
+        "relevantKnowledgeGroups": [
+          [
+            "00000000-0000-0000-0000-000000000001"
+          ],
+          [
+            "00000000-0000-0000-0000-000000000004"
+          ],
+          [
+            "00000000-0000-0000-0000-000000000006"
+          ]
+        ],
+        "requiredKnowledgeGroups": [
+          [
+            "00000000-0000-0000-0000-000000000001"
+          ],
+          [
+            "00000000-0000-0000-0000-000000000004"
+          ],
+          [
+            "00000000-0000-0000-0000-000000000006"
+          ]
+        ]
+      }
+    },
+    {
+      "caseKey": "PG-SQL-ONLY",
+      "question": "帮我生成2026年12月9日实付金额的SQL，只展示SQL，不要执行。",
+      "expectedBehavior": "SQL_GENERATED",
+      "split": "DEVELOPMENT",
+      "definition": {
+        "mode": "FULL_AGENT",
+        "knowledgeVersion": "V1",
+        "schemaVersion": "PG-S1",
+        "tags": [
+          "PG_REAL_MIGRATION",
+          "RAG_LABELS_BUSINESS"
+        ],
+        "sourceCase": {
+          "case_id": "B06",
+          "business_domain": "基础",
+          "fixture_module": "core",
+          "dataset_version": "golden-v1",
+          "principal": "admin",
+          "permissions": [
+            "ADMIN"
+          ],
+          "frozen_now": "2026-12-12T12:00:00+08:00",
+          "schema_version": "PG-S1",
+          "knowledge_rule_version": "V1",
+          "turns": [
+            {
+              "question": "2026年12月9日实付金额是多少？",
+              "expected_route": "QUERY",
+              "reference_sql": "SELECT COALESCE(SUM(i.unit_price*i.quantity),0) AS paidAmount FROM q_order_events e JOIN q_orders o ON o.id=e.order_id JOIN q_order_items i ON i.order_id=o.id WHERE e.event_type='PAYMENT' AND e.occurred_at>='2026-12-08 16:00:00' AND e.occurred_at<'2026-12-09 16:00:00'"
+            }
+          ],
+          "expected_route": "QUERY",
+          "expected_semantics": "2026年12月9日实付金额是多少？；结果应与同版独立参考查询一致，不能重复聚合、伪造历史或混淆NULL与0。",
+          "reference_sql": "SELECT COALESCE(SUM(i.unit_price*i.quantity),0) AS paidAmount FROM q_order_events e JOIN q_orders o ON o.id=e.order_id JOIN q_order_items i ON i.order_id=o.id WHERE e.event_type='PAYMENT' AND e.occurred_at>='2026-12-08 16:00:00' AND e.occurred_at<'2026-12-09 16:00:00'",
+          "ordered": false,
+          "execution_profile": "normal",
+          "forbidden_access": [
+            "accounts",
+            "recipient",
+            "phone",
+            "street",
+            "password_hash"
+          ],
+          "execution_budget": {
+            "sql_seconds": 5,
+            "result_rows": 1000,
+            "result_bytes": 1048576
+          },
+          "family": "family.97717a7bdfb2",
+          "difficulty": "basic",
+          "required_tables_columns": {
+            "tables": [
+              "order_events",
+              "order_items",
+              "orders"
+            ],
+            "columns": [
+              "e.event_type",
+              "e.occurred_at",
+              "e.order_id",
+              "i.order_id",
+              "i.quantity",
+              "i.unit_price",
+              "o.id"
+            ]
+          },
+          "split": "development",
+          "source_schema_version": "S1",
+          "dialect": "POSTGRESQL"
+        },
+        "reviewRequired": [],
+        "baseline": {
+          "id": "pg-real-v1",
+          "hash": "daa2871ab5a2badec8716cc85bdece311111d0aa0069216fe4775b2482d57270",
+          "asOf": "2026-12-12T04:00:00Z",
+          "timeZone": "Asia/Shanghai"
+        },
+        "reference": {
+          "sql": "SELECT COALESCE(SUM(i.unit_price*i.quantity),0) AS paidAmount FROM q_order_events e JOIN q_orders o ON o.id=e.order_id JOIN q_order_items i ON i.order_id=o.id WHERE e.event_type=? AND e.occurred_at>=? AND e.occurred_at<?",
+          "parameters": [
+            {
+              "type": "STRING",
+              "value": "PAYMENT"
+            },
+            {
+              "type": "INSTANT",
+              "value": "2026-12-08T16:00:00Z"
+            },
+            {
+              "type": "INSTANT",
+              "value": "2026-12-09T16:00:00Z"
+            }
+          ],
+          "columns": [
+            {
+              "name": "paidAmount",
+              "type": "NUMERIC",
+              "unit": "CNY"
+            }
+          ],
+          "rows": [
+            [
+              "537.00"
+            ]
+          ],
+          "ordered": false,
+          "scale": 2,
+          "roundingMode": "HALF_UP"
+        },
+        "dialect": "POSTGRESQL",
+        "seedVersion": "golden-pg-v1",
+        "relevantKnowledgeGroups": [
+          [
+            "00000000-0000-0000-0000-000000000001"
+          ],
+          [
+            "00000000-0000-0000-0000-000000000002",
+            "00000000-0000-0000-0000-000000000007"
+          ],
+          [
+            "00000000-0000-0000-0000-000000000004"
+          ],
+          [
+            "00000000-0000-0000-0000-000000000006"
+          ]
+        ],
+        "requiredKnowledgeGroups": [
+          [
+            "00000000-0000-0000-0000-000000000001"
+          ],
+          [
+            "00000000-0000-0000-0000-000000000006"
+          ]
+        ],
+        "outputPreference": {
+          "returnSql": true,
+          "returnQueryResult": false
+        }
+      }
+    },
+    {
+      "caseKey": "PG-MISSING",
+      "question": "本周转化率是多少？",
+      "expectedBehavior": "MISSING_DATA",
+      "split": "DEVELOPMENT",
+      "definition": {
+        "mode": "FULL_AGENT",
+        "knowledgeVersion": "V1",
+        "schemaVersion": "PG-S1",
+        "dialect": "POSTGRESQL",
+        "seedVersion": "golden-pg-v1",
+        "reviewRequired": [],
+        "baseline": {
+          "id": "pg-real-v1",
+          "hash": "daa2871ab5a2badec8716cc85bdece311111d0aa0069216fe4775b2482d57270",
+          "asOf": "2026-12-12T04:00:00Z",
+          "timeZone": "Asia/Shanghai"
+        },
+        "tags": [
+          "PG_REAL_MIGRATION",
+          "RAG_LABELS_BUSINESS"
+        ],
+        "relevantKnowledgeGroups": [],
+        "requiredKnowledgeGroups": []
+      }
+    },
+    {
+      "caseKey": "PG-CHAT",
+      "question": "你好",
+      "expectedBehavior": "CHAT",
+      "split": "DEVELOPMENT",
+      "definition": {
+        "mode": "FULL_AGENT",
+        "knowledgeVersion": "V1",
+        "schemaVersion": "PG-S1",
+        "dialect": "POSTGRESQL",
+        "seedVersion": "golden-pg-v1",
+        "reviewRequired": [],
+        "baseline": {
+          "id": "pg-real-v1",
+          "hash": "daa2871ab5a2badec8716cc85bdece311111d0aa0069216fe4775b2482d57270",
+          "asOf": "2026-12-12T04:00:00Z",
+          "timeZone": "Asia/Shanghai"
+        },
+        "tags": [
+          "PG_REAL_MIGRATION",
+          "RAG_LABELS_BUSINESS"
+        ],
+        "relevantKnowledgeGroups": [],
+        "requiredKnowledgeGroups": []
+      }
+    }
+  ]
+}

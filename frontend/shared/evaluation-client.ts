@@ -76,7 +76,7 @@ export type EvaluationAudit = {
   executedAt: string | null; durationMs: number | null; rowCount: number | null; truncated: boolean | null;
   modelId: string | null; promptVersion: string | null;
 };
-export type EvaluationRetrievedHit = { rank: number; entryId: string; version: string | null; score: number | null;
+export type EvaluationRetrievedHit = { rank: number; entryId: string; version: string | null; score: number | null; distance?: number | null; spaceId?: string | null;
   reason: string; knowledgeType: string | null; title: string | null; targetId: string | null };
 export type EvaluationSampleRetrieval = { domain: string; phase: string; source: string; query: string | null;
   requestedK: number; status: string; errorCode: string | null; metrics: EvaluationRagSampleResult; hits: EvaluationRetrievedHit[] };

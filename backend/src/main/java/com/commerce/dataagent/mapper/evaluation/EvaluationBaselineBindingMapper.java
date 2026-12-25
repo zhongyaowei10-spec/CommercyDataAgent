@@ -4,8 +4,8 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface EvaluationBaselineBindingMapper {
-    @Select("SELECT DATABASE()") String database();
-    @Select("SELECT @@server_uuid") String serverUuid();
+    @Select("SELECT current_database()") String database();
+    @Select("SELECT inet_server_addr()::text || ':' || inet_server_port()::text") String serverUuid();
 
     @Insert("INSERT INTO evaluation_baseline_bindings(baseline_id,manifest_hash,data_hash,source_hash,registered_by) VALUES(#{id},#{manifest},#{data},#{source},#{owner})")
     int register(@Param("id") String id,@Param("manifest") String manifest,@Param("data") String data,

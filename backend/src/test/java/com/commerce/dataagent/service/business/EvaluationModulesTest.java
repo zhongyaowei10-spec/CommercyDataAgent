@@ -11,20 +11,21 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** 各模块分别装载到隔离库，使用真实迁移和独立 SQL 对账，不调用待评测模型。 */
-@EnabledIfEnvironmentVariable(named="COMMERCE_EVAL_MODULES_IT",matches="true")
+@EnabledIfEnvironmentVariable(named="COMMERCE_PG_EVAL_IT",matches="true")
 class EvaluationModulesTest {
     @Test void allGeneratedModulesMigrateAndKeepInventoryAndFundsConsistent() throws Exception {
-        Path directory=Path.of(System.getenv("COMMERCE_EVAL_DIRECTORY"));
+
         Map<String,String> modules=new LinkedHashMap<>();
         modules.put("golden","golden-v1");modules.put("coverage","coverage-v1");
         for(String module:new String[]{"calendar","catalog-change","stock-edge","historical-gap","zero-and-tie","retry-race","governance","release"}) {
             modules.put(module.replace('-','_'),module);
         }
         for(Map.Entry<String,String> module:modules.entrySet()) {
-            String schema="commerce_eval_"+module.getKey();
-            EvaluationDatasetLoader.load(schema,directory.resolve(module.getValue()+".json").toString());
-            try(Connection connection=DriverManager.getConnection("jdbc:mysql://127.0.0.1:13319/"+schema+"?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true","commerce","commerce-test");
+            String moduleKey=module.getValue().equals("golden-v1")?"golden-v1-core":module.getValue().equals("coverage-v1")?"coverage-v1-core":"golden-v1-"+module.getValue();
+            String schema=EvaluationDatasetLoader.load(moduleKey);
+            try(Connection connection=com.commerce.dataagent.service.evaluation.PgEvaluationTestSupport.admin(schema);
                     Statement statement=connection.createStatement()) {
+                statement.execute("SET search_path=pg_catalog,evaluation_facts");
                 assertEquals(0,BusinessMigrationTest.number(statement,"SELECT COUNT(*) FROM skus s WHERE s.stock_quantity<>(SELECT SUM(m.stock_delta) FROM inventory_movements m WHERE m.sku_id=s.id) OR s.reserved_quantity<>(SELECT SUM(m.reserved_delta) FROM inventory_movements m WHERE m.sku_id=s.id)"),schema);
                 assertEquals(0,BusinessMigrationTest.number(statement,"SELECT COUNT(*) FROM order_events e JOIN orders o ON o.id=e.order_id WHERE e.amount<>o.total_amount"),schema);
                 assertEquals(0,BusinessMigrationTest.number(statement,"SELECT COUNT(*) FROM orders o WHERE o.total_amount<>(SELECT SUM(i.unit_price*i.quantity) FROM order_items i WHERE i.order_id=o.id)"),schema);

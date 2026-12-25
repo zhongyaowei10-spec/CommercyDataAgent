@@ -29,9 +29,11 @@
 - 相同样本集合；
 - 相同数据快照摘要与基线摘要、统计截止时刻、业务时区；
 - 相同 TopK、评测模式、规则版本与结构目录版本；
+- 完整且一致的 PostgreSQL 引擎/版本、方言、查询契约、种子和事实/查询 schema；语义数据摘要一致，独立数据库名另行展示；
+- 业务与结构空间的后端版本、维度、COSINE/EXACT、配置摘要、namespace、知识类型兼容。缺失旧身份、旧MySQL/Milvus或不同算法只并排展示，不补写历史成绩；
 - 兼容评分器评判配置（`judgeConfigHash`、Ragas 引擎版本、评判提示版本一致）。
 
-被测模型、生成提示版本、Embedding 模型/维度、知识索引版本可在可比批次间变化，但会列入 `experimentalChanges` 显式展示，不把差异全部归因于被测模型。不可比批次返回 `incomparableReasons`，`metricDeltas` 与逐题 `deltas` 为空，只并排展示两套标准审核信息与逐题结果。
+被测模型、生成提示版本、Embedding 模型、知识索引版本可在上述兼容条件下的批次间变化，但会列入 `experimentalChanges` 显式展示，不把差异全部归因于被测模型。不可比批次返回 `incomparableReasons`，`metricDeltas` 与逐题 `deltas` 为空，只并排展示两套标准审核信息与逐题结果。
 
 可比差值覆盖执行成功率、结果正确率、端到端通过率、平均 Faithfulness、评分完成率及各 RAG 来源四项指标；逐题差值与两套标准/实际值、参数和参考结果并列，用于定位退步原因。首版不提供综合加权总分。
 
@@ -72,3 +74,9 @@ pnpm --dir frontend build
 # 后台浏览器测试（Vite 开发服务器 + 路由 Mock，无需后端）
 pnpm --dir frontend exec playwright test --config playwright.evaluation.config.cjs
 ```
+
+## PostgreSQL 距离及公式口径
+
+报告顶部展示引擎/版本、database、事实/查询schema、种子、查询契约和业务/结构spaceId；逐题向量证据保留原始distance与spaceId，精确COSINE距离为0至2，score=1-distance可为负数，不是相关概率。旧Milvus成绩不重新标为PG，初始召回与Tool、原始VECTOR与最终上下文分别评分。
+
+公式与分母保持不变：示例Recall@K=2/3、Precision@K=2/5（按实际返回数）、MRR@K=1/2；必需知识齐全率按审核必需组完整命中的适用样本计算。经营应查询10题、成功执行8题、结果正确7题时，执行成功率8/10、结果正确率7/10，不改为7/8。金额差额=实际−标准，按原审核精度舍入；NULL与零、重复行、顺序和截断均按原标准判定，N/A与ERROR不补零混算。迁移测试及限制见 [第5组验收](superpowers/reports/2026-12-20-postgresql-group-5-acceptance.md)。

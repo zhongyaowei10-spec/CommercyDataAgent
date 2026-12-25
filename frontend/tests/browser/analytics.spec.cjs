@@ -8,22 +8,17 @@ const project = process.env.COMMERCE_TEST_PROJECT ?? 'commerce-dataagent-task3-t
 const fixture = 'MET-BROWSER-' + randomUUID().replaceAll('-', '');
 
 test.use({ channel: process.env.COMMERCE_BROWSER_CHANNEL || undefined });
-function sql(statement) {
-  if (!project.endsWith('-test')) throw new Error('Use an isolated test project.');
-  return execFileSync('docker', ['compose', '-p', project, 'exec', '-T', 'mysql', 'sh', '-c',
-    'MYSQL_PWD="$MYSQL_PASSWORD" mysql --default-character-set=utf8mb4 -N -u "$MYSQL_USER" "$MYSQL_DATABASE"'],
-  { cwd: path.resolve(__dirname, '../../..'), input: statement, encoding: 'utf8' }).trim();
-}
+const pgSmokeSql = require('../support/pg-smoke.cjs');
+function sql(statement) { return pgSmokeSql(project, statement); }
 
 test.beforeAll(() => {
-  sql(`SET time_zone='+00:00';
+  sql(`SET TIME ZONE 'UTC';
     INSERT INTO orders (order_number,customer_id,order_status,total_amount,created_at)
       VALUES ('${fixture}',1,'PENDING_SHIPMENT',318,'2026-12-08 15:55:00');
-    SET @order_id=LAST_INSERT_ID();
-    INSERT INTO order_items (order_id,sku_id,sku_code,product_name,category_id,category_name,unit_price,quantity)
-      VALUES (@order_id,1,'HOME-01','棉麻收纳篮',1,'家居',129,2),(@order_id,2,'DIGITAL-01','桌面充电线',2,'数码',60,1);
+    INSERT INTO order_items (order_id,sku_id,sku_code,product_name,category_id,category_name,unit_price,quantity,product_id,product_code)
+      VALUES ((SELECT id FROM orders WHERE order_number='${fixture}'),1,'HOME-01','棉麻收纳篮',1,'家居',129,2,1,'HOME'),((SELECT id FROM orders WHERE order_number='${fixture}'),2,'DIGITAL-01','桌面充电线',2,'数码',60,1,2,'DIGITAL');
     INSERT INTO order_events (order_id,event_type,amount,occurred_at)
-      VALUES (@order_id,'PAYMENT',318,'2026-12-08 16:05:00');`);
+      VALUES ((SELECT id FROM orders WHERE order_number='${fixture}'),'PAYMENT',318,'2026-12-08 16:05:00');`);
 });
 test.afterAll(() => sql(`DELETE FROM orders WHERE order_number='${fixture}';`));
 
@@ -41,7 +36,7 @@ test('MET-01/02/04/07 看板筛选、排行下钻和空区间', async ({ page })
   const metrics = page.getByRole('region', { name: '经营指标' });
   await expect(metrics.getByText('¥318.00', { exact: true })).toBeVisible();
   await expect(metrics).toContainText('支付订单数');
-  await expect(page.getByText('规则版本 V1')).toBeVisible();
+  await expect(page.getByText('规则版本 ' + snapshot.ruleVersion)).toBeVisible();
   await expect(page.getByRole('img', { name: '实付金额日趋势' })).toBeVisible();
   const detailRequest = page.waitForRequest(request => request.url().includes('/analytics/details?'));
   await page.getByRole('region', { name: '品类排行' }).getByRole('button', { name: /家居/ }).click();

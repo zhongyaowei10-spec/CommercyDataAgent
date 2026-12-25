@@ -32,6 +32,11 @@ public class SqlKnowledgeService {
         this.index = index;
     }
 
+    public String spaceId() { return index.spaceId(); }
+    public void verifySpace(String expected) {
+        if (!java.util.Objects.equals(expected,index.spaceId())) { throw new IllegalStateException("本轮冻结知识空间已变化。"); }
+    }
+
     /** 知识召回：组合精确别名和同版向量结果，写入本轮证据及降级标志，不保存会话上下文。 */
     public void recall(AgentRunState run) {
         String normalized = run.getQuestion().toLowerCase(Locale.ROOT).replaceAll("[\\s\\p{P}]", "");
@@ -51,7 +56,7 @@ public class SqlKnowledgeService {
         try {
             KnowledgeBuildPO build = null;
             if (!run.getTrial() || evaluation != null) {
-                build = mapper.releaseIndex(run.getReleaseVersion(), index.modelId(), index.dimensions());
+                build = mapper.releaseIndex(run.getReleaseVersion(), index.modelId(), index.dimensions(), index.spaceId());
             }
             if (build == null || !"INDEXED".equals(build.getStatus())) {
                 build = mapper.build(run.getReleaseVersion());
@@ -64,7 +69,7 @@ public class SqlKnowledgeService {
             } else {
                 int k = evaluation == null ? 8 : evaluation.getTopK();
                 List<KnowledgeSearchVO> found = index.search(build, run.getQuestion(), null, k);
-                // 向量只提供候选 ID；正文和类型重新取自同版 MySQL，杜绝错误元数据成为证据。
+                // 向量只提供候选 ID；正文和类型重新取自同版 PostgreSQL，杜绝错误元数据成为证据。
                 Map<String, KnowledgeEntry> released = new LinkedHashMap<>();
                 for (KnowledgeEntry entry : mapper.releaseEntries(run.getReleaseVersion())) {
                     if (evaluation == null || (entry.getEnabled() && TYPES.contains(entry.getKnowledgeType()))) {
@@ -74,13 +79,13 @@ public class SqlKnowledgeService {
                 if (evaluation != null) {
                     for (KnowledgeEntry entry : EvaluationEvidenceRecorder.search(evaluation, "BUSINESS", "INITIAL",
                             run.getQuestion(), k, run.getReleaseVersion(), found, released)) {
-                        evidence.putIfAbsent(entry.getEntryId(), evidence(entry, run.getReleaseVersion(), "MILVUS"));
+                        evidence.putIfAbsent(entry.getEntryId(), evidence(entry, run.getReleaseVersion(), "PGVECTOR"));
                     }
                 } else {
                 for (KnowledgeSearchVO item : found) {
                     KnowledgeEntry entry = released.get(item.getEntryId());
                     if (run.getReleaseVersion().equals(item.getVersion()) && entry != null && TYPES.contains(entry.getKnowledgeType())) {
-                        evidence.putIfAbsent(entry.getEntryId(), evidence(entry, run.getReleaseVersion(), "MILVUS"));
+                        evidence.putIfAbsent(entry.getEntryId(), evidence(entry, run.getReleaseVersion(), "PGVECTOR"));
                     }
                 }
                 }
@@ -129,7 +134,7 @@ public class SqlKnowledgeService {
                 ids.add(alias.getEntryId());
             }
         }
-        KnowledgeBuildPO build = mapper.releaseIndex(version, index.modelId(), index.dimensions());
+        KnowledgeBuildPO build = mapper.releaseIndex(version, index.modelId(), index.dimensions(), index.spaceId());
         if (build == null || !"INDEXED".equals(build.getStatus())) {
             build = mapper.build(version);
         }
@@ -182,7 +187,7 @@ public class SqlKnowledgeService {
                 || !context.getKnowledgeIndexVersion().equals(build.getVersion())
                 || !context.getEmbeddingId().equals(index.modelId())
                 || context.getEmbeddingDimensions() != index.dimensions()
-                || !context.getKnowledgeCollection().equals(index.collectionName())) {
+                || !context.getKnowledgeSpaceId().equals(index.spaceId())) {
             throw new IllegalStateException("评测知识索引身份已变化。");
         }
     }

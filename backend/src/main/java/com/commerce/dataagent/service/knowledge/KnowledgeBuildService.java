@@ -50,9 +50,10 @@ public class KnowledgeBuildService {
             throw new AnalyticsFailure(HttpStatus.CONFLICT, "草稿修订已变化，请重新加载后构建。");
         }
         drafts.validate(id);
-        if (index.modelId().length() > 100 || index.dimensions() < 1 || index.dimensions() > 32768) {
+        if (index.modelId().length() > 100 || index.dimensions() < 1 || index.dimensions() > 16000) {
             throw AnalyticsFailure.invalid("Embedding 模型标识或向量维度无效。");
         }
+        index.registerSpace();
         String version = "K-" + UUID.randomUUID();
         mapper.createRelease(version);
         mapper.freezeRules(id, version);
@@ -63,7 +64,8 @@ public class KnowledgeBuildService {
         build.setDraftRevision(revision);
         build.setModelId(index.modelId());
         build.setDimensions(index.dimensions());
-        build.setCollectionName(index.collectionName());
+        build.setSpaceId(index.spaceId());
+        build.setContentDigest(com.commerce.dataagent.domain.rule.VectorContent.digest(mapper.releaseEntries(version)));
         mapper.createBuild(build, mapper.adminId(username));
         return view(mapper.build(version));
     }
@@ -125,7 +127,7 @@ public class KnowledgeBuildService {
             mapper.finish(version, token, "INDEXED", entries.size(), null);
         } catch (RuntimeException failure) {
             // 远程响应可能含供应商信息，持久化状态仅暴露安全原因和异常类型。
-            String message = "候选索引构建失败，请检查 Milvus 和 Embedding 配置后重试。类型 "
+            String message = "候选索引构建失败，请检查 PostgreSQL、检索空间和 Embedding 配置后重试。类型 "
                     + failure.getClass().getSimpleName();
             mapper.finish(version, token, "FAILED", 0, message);
         }

@@ -37,7 +37,13 @@ public class RemoteChatAgentModel implements ChatAgentModel {
         """;
     public RemoteChatAgentModel(@Value("${commerce.chat.endpoint:}") String endpoint, @Value("${commerce.chat.api-key:}") String key,
             @Value("${commerce.chat.model:}") String model, @Value("${commerce.chat.strict-schema:false}") boolean strictSchema) {
-        client = new StructuredModelClient(endpoint,key,model,strictSchema);
+        this(endpoint, key, model, strictSchema, null);
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public RemoteChatAgentModel(@Value("${commerce.chat.endpoint:}") String endpoint, @Value("${commerce.chat.api-key:}") String key,
+            @Value("${commerce.chat.model:}") String model, @Value("${commerce.chat.strict-schema:false}") boolean strictSchema,
+            com.commerce.dataagent.integration.observability.ObservationRecorder recorder) {
+        client = new StructuredModelClient(endpoint,key,model,strictSchema,recorder);
     }
     @Override public ChatIntentResult recognize(String question, ChatContext context) {
         ChatIntentResult result = client.structured(INTENT,Map.of("question",question,"context",context),ChatIntentResult.class,context.getRemainingMillis());
