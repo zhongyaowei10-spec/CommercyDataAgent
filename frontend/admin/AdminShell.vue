@@ -401,7 +401,7 @@ nav button[aria-current="page"] {
 
 @media (max-width: 900px) {
   .admin-shell {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .rail {
@@ -429,6 +429,9 @@ nav button[aria-current="page"] {
 
   nav button {
     padding: 9px 12px;
+    flex: none;
+    width: auto;
+    white-space: nowrap;
   }
 
   .label {
@@ -441,6 +444,7 @@ nav button[aria-current="page"] {
 
   .topbar {
     margin-bottom: 14px;
+    flex-wrap: wrap;
   }
 
   .find {
