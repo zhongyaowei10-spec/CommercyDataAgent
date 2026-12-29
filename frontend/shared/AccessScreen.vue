@@ -4,9 +4,16 @@ import { createSessionClient, type Session } from './session-client';
 import { returnPathFromLocation } from './return-path';
 import { createWorkspaceSession, workspaceSessionKey, type WorkspaceSession } from './workspace-session';
 import GuestCatalog from '../shop/GuestCatalog.vue';
+import { createDevelopmentAccount } from './development-account';
+import { frontendRequestKey } from './frontend-request';
 
 const props = defineProps<{ area: 'shop' | 'admin' }>();
-const client = createSessionClient();
+const development = import.meta.env.DEV
+  ? createDevelopmentAccount(props.area, window.sessionStorage, fetch, window.localStorage) : null;
+const developmentHint = import.meta.env.DEV
+  ? '开发模拟账号：Admin / 1234（数据仅存浏览器，无需启动后端）' : '';
+const client = development?.client ?? createSessionClient();
+provide(frontendRequestKey, development?.request ?? fetch);
 const username = ref('');
 const password = ref('');
 const nickname = ref('');
@@ -27,6 +34,12 @@ const allowed = computed(() => current.value &&
   (props.area === 'shop' ? current.value.role === 'CUSTOMER' : current.value.role !== 'CUSTOMER'));
 const roleNames = { CUSTOMER: '顾客', OPERATOR: '运营人员', ADMIN: '管理员' };
 
+function resetDevelopmentData() {
+  if (!development || !window.confirm('重置当前站点的全部模拟数据？真实后端数据不受影响。')) return;
+  development.reset();
+  window.location.reload();
+}
+
 function allows(session: Session) {
   return props.area === 'shop' ? session.role === 'CUSTOMER' : session.role !== 'CUSTOMER';
 }
@@ -43,7 +56,7 @@ function setSession(session: Session | null) {
     workspace.value = createWorkspaceSession(() => {
       setSession(null);
       error.value = '登录已失效，请重新登录。';
-    });
+    }, development?.request);
   }
 }
 
@@ -148,13 +161,17 @@ async function signOut() {
 
 <template>
   <main class="access" :class="[area, { live: current && allowed }]">
+    <aside v-if="development && current && development.isVirtual()" class="development-bar" aria-label="开发模拟环境">
+      <span>前端模拟环境 · 数据仅存当前浏览器 · 不入库</span>
+      <button type="button" @click="resetDevelopmentData">重置模拟数据</button>
+    </aside>
     <template v-if="current && allowed">
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <slot :key="workspaceVersion" :session="current" :sign-out="signOut" :end-session="endSession" />
     </template>
 
     <template v-else>
-    <GuestCatalog v-if="area === 'shop' && !current" />
+    <component :is="area === 'shop' && !current ? GuestCatalog : 'div'" class="access-layout">
     <section class="card" aria-labelledby="page-title">
       <div class="brand">
         <span class="mark" aria-hidden="true">橙</span>
@@ -201,6 +218,8 @@ async function signOut() {
       <template v-else>
         <h1 id="page-title">登录</h1>
         <p class="hint">{{ area === 'shop' ? '登录后可下单、查看订单与申请退款。' : '管理员与运营人员登录后进入工作台。' }}</p>
+        <p v-if="developmentHint" class="notice" role="note">{{ developmentHint }}</p>
+        <button v-if="development" class="link" type="button" @click="resetDevelopmentData">重置模拟数据</button>
         <p v-if="notice" class="notice" role="status">{{ notice }}</p>
         <form @submit.prevent="signIn">
           <label>
@@ -225,11 +244,15 @@ async function signOut() {
 
       <p v-if="error" class="error" role="alert">{{ error }}</p>
     </section>
+    </component>
     </template>
   </main>
 </template>
 
 <style scoped>
+.development-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 8px 20px; background: #fff4d6; color: #6b4b0e; font-size: 12px; }
+.development-bar button { height: 28px; padding: 0 12px; font-size: 12px; }
 .access {
   min-height: 100vh;
   display: grid;
@@ -241,6 +264,9 @@ async function signOut() {
     var(--bg);
 }
 
+div.access-layout { display: contents; }
+
+.shop:has(> .guest-catalog),
 .access.live {
   display: block;
   padding: 0;
@@ -401,4 +427,19 @@ button.link {
   background: color-mix(in srgb, var(--err) 8%, #fff);
   border-radius: var(--radius-sm);
 }
+
+/* 游客登录表单放在商城首屏右侧，其他入口沿用独立登录卡。 */
+.guest-catalog .card {
+  width: 100%;
+  padding: 18px;
+  box-shadow: none;
+  border-radius: 13px;
+  scroll-margin-top: 12px;
+}
+.guest-catalog .brand, .guest-catalog .hint { display: none; }
+.guest-catalog h1 { font-size: 18px; font-weight: 650; margin-bottom: 12px; }
+.guest-catalog form { gap: 10px; }
+.guest-catalog input { height: 36px; border-radius: 8px; min-width: 0; width: 100%; }
+.guest-catalog button[type=submit] { height: 36px; border-radius: 24px; margin-top: 4px; }
+.guest-catalog .switch { margin: 8px 0 0; }
 </style>

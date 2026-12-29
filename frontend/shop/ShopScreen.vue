@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useFrontendRequest } from '../shared/frontend-request';
 import { computed, nextTick, onMounted, reactive, ref, watchEffect } from 'vue';
 import OrderInfo from '../shared/OrderInfo.vue';
 import CartDrawer, { type CartLine } from '../shared/ui/CartDrawer.vue';
@@ -18,7 +19,7 @@ import { createStorefrontClient, type PublicCategory, type PublicProductCard, ty
 import { useWorkspaceTrade } from '../shared/workspace-session';
 import ShopShell from './ShopShell.vue';
 import ShopModal from './ShopModal.vue';
-import ProductCard from './ProductCard.vue';
+import ShopBanner from './ShopBanner.vue';
 import AccountPanel from './AccountPanel.vue';
 import AddressBook from './AddressBook.vue';
 
@@ -32,7 +33,7 @@ const trade = useWorkspaceTrade();
 const customer = createCustomerClient(trade);
 const cartApi = createCartClient(trade);
 const checkoutApi = createCheckoutClient(trade);
-const storefront = createStorefrontClient();
+const storefront = createStorefrontClient(useFrontendRequest());
 
 
 const ordersPath = '/api/customer/orders';
@@ -46,7 +47,9 @@ const slide = ref(0);
 const paused = ref(false);
 const hovering = ref(false);
 const focused = ref(false);
-const featured = computed(() => weekly.value[slide.value] ?? null);
+// 首幅展示商城主题，其余轮播位采用在售推荐。完整列表保留在右栏。
+const slides = computed(() => [null, ...weekly.value.slice(0, 4)]);
+const featured = computed(() => slides.value[slide.value]);
 const selectedSkuId = ref<number | null>(null);
 const selectedQuantity = ref(1);
 const selectedSku = computed(() => productDetail.value?.skus.find(
@@ -70,16 +73,11 @@ const panel = ref<'orders' | 'checkout' | 'address' | 'account' | null>(null);
 const productMode = ref<'detail' | 'spec'>('detail');
 const cartCount = computed(() => cartItems.value.reduce((sum, item) => sum + item.quantity, 0));
 const checkoutCard = ref<HTMLElement | null>(null);
-const catalogSection = ref<HTMLElement | null>(null);
 const preview = ref<CheckoutPreview | null>(null);
 const priceChanges = ref<PriceChange[]>([]);
 const submissionKey = ref<string | null>(null);
 const previewMessage = ref('');
 const excludeInvalid = ref(false);
-
-function scrollToCatalog() {
-  catalogSection.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
 
 const statusTone: Record<OrderStatus, 'ok' | 'warn' | 'err' | 'info'> = {
   PENDING_PAYMENT: 'warn',
@@ -191,6 +189,15 @@ async function loadOrders() {
   orderPage.value = { total: result.total, offset: result.offset, limit: result.limit };
 }
 
+function openOrders(status: OrderStatus | '' = '') {
+  panel.value = 'orders';
+  if (status === orderStatus.value && !error.value) return;
+  orderStatus.value = status;
+  orderPage.value.offset = 0;
+  detail.value = null;
+  void run(loadOrders);
+}
+
 function moveOrders(delta: number) {
   const next = orderPage.value.offset + delta * orderPage.value.limit;
   if (next < 0 || next >= orderPage.value.total) return;
@@ -239,9 +246,6 @@ function openProductDetail(productId: number, mode: 'detail' | 'spec' = 'detail'
   });
 }
 
-const pageNumber = computed(() => Math.floor(productPage.value.offset / productPage.value.limit) + 1);
-const pageCount = computed(() => Math.max(1, Math.ceil(productPage.value.total / productPage.value.limit)));
-
 async function addSelectedSku() {
   const sku = selectedSku.value;
   if (!sku || sku.soldOut) return;
@@ -283,7 +287,7 @@ onMounted(() => {
 });
 
 watchEffect((onCleanup) => {
-  const count = weekly.value.length;
+  const count = slides.value.length;
 
   // 商品不足两件或用户正在操作时暂停轮播
   if (
@@ -474,64 +478,28 @@ function makeDefaultAddress(id: number) {
 </script>
 
 <template>
-  <ShopShell :session="session" :cart-count="cartCount" :categories="categories"
+  <ShopShell :session="session" :cart-count="cartCount" :categories="categories" :loading="pending"
+    :page="productPage" :viewed="productDetail" :weekly="weekly" :nickname="profile?.nickname"
+    :orders="!orderStatus && orders.length === orderPage.total ? orders : undefined"
+    @detail="openProductDetail" @add="openProductDetail($event, 'spec')" @move="movePage"
     v-model:keyword="keyword" v-model:category-id="categoryId" @search="search"
-    @open-cart="cartOpen = true" @open-orders="panel = 'orders'" @sign-out="signOut">
-    <section class="hero" :class="{ solo: !featured }">
-      <div class="hero-copy">
-        <span class="eyebrow">日常器物 · 真实目录</span>
-        <h1>日常好物，简单选购。</h1>
-        <p>当前上架商品与规格均来自后台真实目录，全站免运费，未发货订单可申请整单退款。</p>
-        <div class="hero-actions">
-          <button type="button" class="solid" @click="scrollToCatalog">浏览商品</button>
-        </div>
-      </div>
-      <section v-if="featured" class="hero-art" aria-label="本周推荐"
-        @mouseenter="hovering = true" @mouseleave="hovering = false">
-        <span class="eyebrow">本周推荐 · {{ slide + 1 }} / {{ weekly.length }}</span>
-        <button type="button" class="featured-product" :disabled="pending"
-          @focus="focused = true" @blur="focused = false" @click="openProductDetail(featured.productId)">
-          <img :key="featured.productId" :src="featured.primaryImageUrl" alt="">
-          <b>{{ featured.name }}</b>
-          <small>{{ featured.categoryName }} · {{ yuan(featured.minPrice) }} 起</small>
-        </button>
-        <div v-if="weekly.length > 1" class="slide-controls">
-          <button v-for="(item, i) in weekly" :key="item.productId" type="button" class="slide-dot"
-            :aria-label="'切换到' + item.name" :aria-pressed="slide === i" @click="slide = i">
+    @open-cart="cartOpen = true" @open-orders="openOrders" @sign-out="signOut"
+    @open-address="panel = 'address'" @open-account="panel = 'account'">
+    <template #banner>
+      <ShopBanner :product="featured" :loading="pending" @detail="openProductDetail"
+        @focus-change="focused = $event" @mouseenter="hovering = true" @mouseleave="hovering = false">
+        <div v-if="slides.length > 1" class="slide-controls">
+          <button v-for="(item, i) in slides" :key="item?.productId ?? 'cover'" type="button" class="slide-dot"
+            :aria-label="item ? '切换到' + item.name : '切换到本周精选'" :aria-pressed="slide === i" @click="slide = i">
           </button>
-          <button type="button" class="slide-pause" @click="paused = !paused">
-            {{ paused ? '继续' : '暂停' }}
+          <button type="button" class="slide-pause" :class="{ active: paused }" @click="paused = !paused">
+            <span>{{ paused ? '继续' : '暂停' }}</span>
           </button>
         </div>
-      </section>
-    </section>
-    <div class="shop-body">
-      <section ref="catalogSection" class="catalog" aria-label="选购商品">
-        <div class="block-head">
-          <h2>商品目录</h2>
-          <span class="muted">共 {{ productPage.total }} 件商品 · 全站免运费</span>
-        </div>
-        <div class="product-grid">
-          <ProductCard v-for="product in productPage.items" :key="product.productId" :product="product" :disabled="pending"
-            @add="openProductDetail(product.productId, 'spec')" @detail="openProductDetail(product.productId)" />
-        </div>
-        <p v-if="!pending && !productPage.items.length" class="muted">
-          {{ keyword || categoryId !== null ? '没有符合条件的商品，请调整搜索或分类。' : '商品暂时不可用。' }}
-        </p>
-        <div class="pager" v-if="productPage.total > productPage.limit">
-          <button type="button" :disabled="pending || productPage.offset === 0" @click="movePage(-1)">上一页</button>
-          <span>第 {{ pageNumber }} / {{ pageCount }} 页</span>
-          <button type="button" :disabled="pending || productPage.offset + productPage.limit >= productPage.total"
-            @click="movePage(1)">下一页</button>
-        </div>
-      </section>
+      </ShopBanner>
+    </template>
 
-      <nav class="shortcuts" aria-label="个人信息入口">
-        <button type="button" @click="panel = 'orders'"><strong>我的订单</strong><small>查看订单状态与购买记录</small></button>
-        <button type="button" @click="panel = 'address'"><strong>收货地址</strong><small>管理收件人及配送信息</small></button>
-        <button type="button" @click="panel = 'account'"><strong>账户设置</strong><small>个人资料与登录安全</small></button>
-      </nav>
-      <ShopModal :open="panel === 'orders'" title="我的订单" :busy="pending" :error="error" @close="panel = null">
+    <ShopModal :open="panel === 'orders'" title="我的订单" :busy="pending" :error="error" @close="panel = null">
       <section class="orders" aria-label="我的订单">
         <div class="block-head">
           <h2>我的订单</h2>
@@ -582,8 +550,7 @@ function makeDefaultAddress(id: number) {
           </form>
         </section>
       </section>
-      </ShopModal>
-    </div>
+    </ShopModal>
 
     <ShopModal :open="panel === 'checkout'" title="确认订单" :busy="pending" :error="error" @close="panel = null">
     <section ref="checkoutCard" class="checkout" aria-label="结算">
@@ -671,115 +638,34 @@ function makeDefaultAddress(id: number) {
 </template>
 
 <style scoped>
-.hero {
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:24px;
-  margin-bottom:24px;
-}
-.hero-copy {
-  flex:1;
-}
-.hero h1 {
-  font-size:22px;
-  font-weight:650;
-  margin:6px 0 8px;
-}
-.hero p {
-  color:var(--muted);
-  font-size:12px;
-  margin:0;
-  line-height:1.7;
-}
-.eyebrow {
-  font-size:11px;
-  color:var(--muted);
-}
-.hero-actions {
-  display:none;
-}
-.hero-art {
-  flex:0 1 520px;
-  width:42%;
-  max-width:560px;
-  min-width:0;
-  display:grid;
-  grid-template-columns:minmax(0, 1fr) auto;
-  align-items:center;
-  gap:14px;
-  padding:18px;
-  border:1px solid var(--line);
-  border-radius:12px;
-  background:var(--surface);
-}
-.hero-art>.eyebrow {
-  white-space:nowrap;
-  font-size:13px;
-  font-weight:600;
-}
-.featured-product {
-  display:grid;
-  grid-column:1 / -1;
-  grid-row:2;
-  grid-template-columns:140px minmax(0, 1fr);
-  column-gap:20px;
-  align-items:center;
-  text-align:left;
-  border:0;
-  background:transparent;
-  color:var(--ink);
-  padding:0;
-}
-.featured-product img {
-  width:140px;
-  height:140px;
-  object-fit:contain;
-  grid-row:span 2;
-  border-radius:8px;
-  background:var(--bg);
-}
-.featured-product b {
-  font-size:18px;
-  align-self:end;
-  line-height:1.5;
-}
-.featured-product small {
-  font-size:14px;
-  color:var(--muted);
-  align-self:start;
-  margin-top:10px;
-  line-height:1.6;
-}
 .slide-controls {
-  grid-column:2;
-  grid-row:1;
-  display:flex;
-  gap:4px;
-  align-items:center;
+  position: absolute;
+  bottom: 10px;
+  left: 7.4%;
+  display: flex;
+  gap: 4px;
+  align-items: center;
 }
-.slide-dot {
-  width:7px;
-  height:7px;
-  border:0;
-  border-radius:50%;
-  padding:0;
-  background:var(--line);
+.slide-controls button {
+  padding: 0 3px;
+  height: 26px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
 }
-.slide-dot[aria-pressed=true] {
-  background:var(--accent);
+.slide-pause { opacity: 0; }
+.slide-pause:focus-visible, .slide-pause:only-child, .hero:hover .slide-pause, .slide-pause.active { opacity: 1; }
+@media (hover: none) { .slide-pause { opacity: 1; } }
+.slide-dot::before {
+  content: '';
+  display: block;
+  width: 7px;
+  height: 7px;
+  border-radius: 5px;
+  background: #0004;
 }
-.slide-pause {
-  font-size:12px;
-  padding:6px;
-  border:0;
-  background:transparent;
-  color:var(--muted);
-}
-.shop-body {
-  display:grid;
-  gap:20px;
-}
+.slide-dot[aria-pressed=true]::before { width: 21px; background: var(--ink); }
 .block-head {
   display:flex;
   align-items:center;
@@ -794,41 +680,6 @@ function makeDefaultAddress(id: number) {
 }
 .muted,.block-head .muted {
   font-size:12px;
-  color:var(--muted);
-}
-.product-grid {
-  display:grid;
-  grid-template-columns:repeat(auto-fill,180px);
-  gap:18px;
-  align-items:start;
-}
-.shortcuts {
-  display:grid;
-  grid-template-columns:repeat(3,1fr);
-  border:1px solid var(--line);
-  border-radius:9px;
-  background:var(--surface);
-  overflow:hidden;
-  margin-bottom:24px;
-}
-.shortcuts button {
-  display:flex;
-  flex-direction:column;
-  gap:6px;
-  text-align:left;
-  border:0;
-  background:transparent;
-  padding:18px 20px;
-  color:var(--ink);
-}
-.shortcuts button+button {
-  border-left:1px solid var(--line);
-}
-.shortcuts strong {
-  font-size:14px;
-}
-.shortcuts small {
-  font-size:11px;
   color:var(--muted);
 }
 .orders {
@@ -902,8 +753,8 @@ function makeDefaultAddress(id: number) {
 }
 .trade-total button,.order-detail button,.pager button,.price-changes button,.add-selected {
   border:1px solid var(--line);
-  border-radius:7px;
-  padding:10px 14px;
+  border-radius:22px;
+  padding:10px 18px;
   color:var(--ink);
   background:var(--surface);
 }
@@ -1032,45 +883,7 @@ button:focus-visible,input:focus-visible,select:focus-visible {
   outline-offset:2px;
 }
 @media(max-width:700px) {
-  .hero {
-    align-items:flex-start;
-    flex-direction:column;
-    gap:14px;
-  }
-  .hero-art {
-    max-width:100%;
-    width:100%;
-    flex-basis:auto;
-    padding:16px;
-  }
-  .featured-product {
-    grid-template-columns:112px minmax(0, 1fr);
-    column-gap:14px;
-  }
-  .featured-product img {
-    width:112px;
-    height:112px;
-  }
-  .featured-product b {
-    font-size:16px;
-  }
-  .featured-product small {
-    font-size:12px;
-  }
-  .hero h1 {
-    font-size:21px;
-  }
-  .product-grid {
-    grid-template-columns:repeat(2,minmax(0,180px));
-    gap:12px;
-  }
-  .shortcuts {
-    grid-template-columns:1fr;
-  }
-  .shortcuts button+button {
-    border-left:0;
-    border-top:1px solid var(--line);
-  }
+  .slide-controls { bottom: 0; left: 6%; }
   .block-head {
     flex-wrap:wrap;
   }

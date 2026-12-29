@@ -18,14 +18,14 @@
 }
 
 .theme-shop {
-  --bg: #f6f7f9;
+  --bg: #fbfbf5;
   --surface: #ffffff;
-  --ink: #262b30;
-  --muted: #71717a;
-  --line: #e4e4e7;
-  --accent: #de591d;
+  --ink: #10110e;
+  --muted: #666861;
+  --line: #e3e4dd;
+  --accent: #080907;
   --accent-ink: #ffffff;
-  --accent-soft: #fff1e9;
+  --accent-soft: #c1fbd4;
   --ok: #0b6b3a;
   --warn: #3f3f46;
   --err: #8f1d1d;

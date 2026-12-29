@@ -46,6 +46,9 @@ Java 源码位于 `backend/src/main/java/com/commerce/dataagent`，启动类 `Co
 
 ## 项目部署
 
+- 新环境请从[首次从空库启动](#首次从空库启动)开始。
+- 已有环境请看[修改代码后重新打包部署](#修改代码后重新打包部署)。若有新的数据库迁移，请按[包含数据库迁移的升级](#包含数据库迁移的升级)操作。
+
 ### 服务、端口与持久化
 
 推荐从仓库根目录用 Docker Compose 部署。默认只启动 `app` 和 `postgres`，前后端同源，无需另起前端服务器、MySQL、Milvus 或 MinIO。
@@ -113,6 +116,85 @@ Invoke-RestMethod http://127.0.0.1:8080/api/health # 自定义端口时同步修
 
 访问[商城](http://localhost:8080/)和[管理后台](http://localhost:8080/admin/)，账号见下文。未配模型时可以演示商城、模拟交易与看板；知识构建及问数涉及的依赖会明确提示未配置。
 
+### 修改代码后重新打包部署
+
+适用于已经初始化、**本次没有新增数据库迁移**的环境。在仓库根目录打开 PowerShell 7.3+，保留原 `.env` 和 Compose 项目名 `commerce-dataagent`。如果版本中包含待执行的迁移，请先看[包含数据库迁移的升级](#包含数据库迁移的升级)。
+
+**即使只改了 Vue 页面或 CSS，也要重新打包 JAR 并重建应用镜像。** Vite 生成商城和后台的两个 `dist` 目录，Maven 把它们打进同一个 Spring Boot JAR。Dockerfile 只复制宿主机上已经打好的 JAR，直接执行 `docker compose restart app` 会继续运行旧版本。
+
+#### 日常更新命令
+
+先用 `docker compose -p commerce-dataagent ps -a` 核对原环境的 `postgres` 是否为 `healthy`。若已停止，先执行 `docker compose -p commerce-dataagent up -d --wait postgres`。如果找不到预期的数据库容器或卷，先核对项目名和数据位置。
+
+**首次更新旧环境或不确定数据库版本时**，先在 PowerShell 中按[首次启动](#首次从空库启动)配置 JDK 21 和迁移密码，再只读检查待执行的迁移。即使这次只改了前端，旧库也可能落后于当前后端。
+
+```powershell
+$pgAddress = docker compose -p commerce-dataagent port postgres 5432
+$env:COMMERCE_PG_URL = "jdbc:postgresql://$pgAddress/commerce"
+.\backend\mvnw.cmd -f backend/pom.xml -Ppostgres-init flyway:info
+```
+
+如果输出含 `Pending`，转到[包含数据库迁移的升级](#包含数据库迁移的升级)。检查失败时先排查连接和凭据。
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+# 换成本机实际的 JDK 21 安装目录。当前终端已配置 JDK 21 时可跳过这两行。
+$env:JAVA_HOME = Join-Path $HOME '.jdks/jdk-21.0.13.1+2'
+$env:PATH = "$env:JAVA_HOME/bin;$env:PATH"
+java -version # 确认显示 21
+pnpm --version
+docker compose -p commerce-dataagent config --quiet
+
+# 1. 构建商城和后台。依赖已安装且依赖声明、锁文件未变时可跳过 install。
+pnpm --dir frontend install --frozen-lockfile
+pnpm --dir frontend build
+
+# 2. 清理旧打包产物，将最新页面和后端一起打入 JAR。
+.\backend\mvnw.cmd -f backend/pom.xml clean package -DskipTests
+
+# 3. 只重建并更新 app，等待健康检查通过。
+docker compose -p commerce-dataagent up -d --build --no-deps --wait app
+
+# 4. 使用实际映射的端口验证健康接口、商城、后台和商品目录。
+docker compose -p commerce-dataagent ps
+$baseUrl = 'http://' + (docker compose -p commerce-dataagent port app 8080)
+Invoke-RestMethod "$baseUrl/api/health"
+(Invoke-WebRequest "$baseUrl/shop/index.html").StatusCode
+(Invoke-WebRequest "$baseUrl/admin/").StatusCode
+(Invoke-WebRequest "$baseUrl/api/public/catalog/products?limit=1").StatusCode
+(Invoke-WebRequest "$baseUrl/api/public/catalog/weekly-recommendations").StatusCode
+```
+
+`clean` 只清理 Maven 构建目录。示例假定相关测试已通过，`-DskipTests` 会跳过测试，需要同时运行后端测试时去掉该参数。任一步失败都应先排查，避免用旧产物继续部署。
+
+更新期间 `app` 会短暂中断。原数据库、商品图片和日志卷继续使用，无需执行 `Initialize` 或重新导入种子。**不要执行 `docker compose down -v`**，该命令会删除命名卷。
+
+#### 按改动范围选择步骤
+
+| 改动 | 操作 |
+| --- | --- |
+| 只改前端，或前后端一起改 | 执行第 1–4 步 |
+| 只改 Java 或后端资源 | 确认 `frontend/shop/dist` 和 `frontend/admin/dist` 都是当前版本后，执行第 2–4 步。缺少任一目录或版本不确定时从第 1 步开始 |
+| 只改 `.env` 中传给 `app` 的运行配置 | 执行 `docker compose -p commerce-dataagent up -d --no-deps --wait app`，再执行第 4 步。`restart` 不会重新读取环境变量 |
+| 只改已启用的 Python 评测 Worker | 执行 `docker compose -p commerce-dataagent --profile evaluation-worker up -d --build --wait evaluation-worker`，按[评测 Worker 说明](#启用可选-ragas-worker-与评测)检查健康状态 |
+
+确认 `app` 和 `postgres` 均为 `healthy`，商城、后台入口均返回 200，再打开实际修改的页面验证。若页面仍显示旧样式，先按 `Ctrl+F5` 强制刷新，再确认前端构建、JAR 打包和镜像构建的顺序。若应用未通过健康检查，查看 `docker compose -p commerce-dataagent logs --tail 50 app` 和下方排障说明。
+
+### 包含数据库迁移的升级
+
+**旧库从 V020 升级到 V022 时**，按[商品图片模型维护窗口切换](docs/postgresql-deployment.md#商品图片模型维护窗口切换v021--v022)操作，跳过下方通用的 `Initialize` 步骤。先配对备份数据库与图片并预检，执行 V021 后停写核对主图、图库和原图片地址，验证通过才执行 V022 删除旧表和旧列。若健康检查通过，但商品列表和本周推荐返回 500，且 PostgreSQL 日志出现 `column p.primary_asset_id does not exist`，请先检查 V021 是否仍待执行。
+
+应用启动时不会自动迁移数据库。若有新增 Flyway 脚本，按以下顺序升级，备份与回退命令见[部署指南第 10 节](docs/commerce-dataagent-deploy-guide.md#10-后续更新的固定流程)。
+
+1. 完成上文第 1、2 步，先不要更新运行中的容器。
+2. 暂停外部写入，停止正在运行的 Worker 和 `app`，保持 PostgreSQL 健康运行。将**数据库与商品图片配套备份**，保留旧镜像。
+3. 若版本新增演示图片，按[图片部署说明](docs/product-media.md)补入原媒体卷并核对摘要。重建镜像不会覆盖已有媒体卷。
+4. 按[首次启动](#首次从空库启动)中的说明设置迁移密码，先演练 `Initialize`，核对目标后再加 `-Apply` 执行增量迁移。迁移失败时停止升级。
+5. 迁移成功后执行上文第 3、4 步，再启动原先启用的 Worker。若数据库变更与旧版本不兼容，回退时需同时恢复匹配的数据库和图片备份。
+
+历史部署与数据保留核验见[商城改造与部署验收](docs/superpowers/reports/2026-12-25-storefront-compact-ui-acceptance.md)。
+
 ### 启动一直 Waiting 或 unhealthy
 
 `up --wait` 会等待 `/api/health` 返回成功。若 app 已运行但持续返回 503，先检查健康响应和 PG 错误，不能仅延长等待时间：
@@ -179,7 +261,7 @@ Compose profile 负责启动 Worker，`COMMERCE_EVAL_WORKER_ENABLED` 负责应�
 
 当前仅完成受控元数据导出和本地协议测试，**真实 Langfuse 的鉴权、属性接收及 30 天/7 天删除尚未验收**。正文采集在代码中保持 `BODY_EXPORT_NOT_READY`，不能仅通过环境开关开启。保留与兼容边界见 [Agent 执行观测说明](docs/agent-observability.md)，当前验收结果见 [A01–A11 记录](docs/superpowers/reports/2026-12-24-agent-observability-acceptance.md)。本仓库不会自动部署或借用其他项目的 Langfuse。
 
-### 日志、升级与停止
+### 日志与停止
 
 默认部署将日志写入独立 `log-data` 卷；Java 为 `/var/lib/commerce/logs/commerce-dataagent.jsonl`，Worker 为同目录的 `commerce-evaluation-worker.jsonl`。默认每服务 14 天且最多 1GiB，活动文件 20MiB，临时 DEBUG 租约最多 24 小时。控制台主要保留告警摘要，`docker compose logs` 不代表全部执行记录。
 
@@ -188,51 +270,7 @@ docker compose -p commerce-dataagent logs --tail 50 app
 docker compose -p commerce-dataagent exec app tail -n 50 /var/lib/commerce/logs/commerce-dataagent.jsonl
 ```
 
-### 已有数据：前后端重新打包与部署
-
-适用于已有非空数据库、前后端代码有改动且**没有新增数据库迁移脚本**的更新。本次商城页面改造使用此流程；所有命令在仓库根目录执行，保留现有 `.env`，继续使用项目名 `commerce-dataagent`。
-
-前端先生成商城和后台静态资源，Maven 再把两端资源与后端一起打入 Jar，最后构建 Docker 镜像并更新应用。Dockerfile 不会执行 pnpm 或 Maven，因此只运行 Docker 构建无法带入尚未打包的页面改动。
-
-```powershell
-$ErrorActionPreference = 'Stop'
-$PSNativeCommandUseErrorActionPreference = $true # PowerShell 7.3+
-# 换成本机实际的 JDK 21 安装目录。
-$env:JAVA_HOME = Join-Path $HOME '.jdks/jdk-21.0.13.1+2'
-$env:PATH = "$env:JAVA_HOME/bin;$env:PATH"
-java -version
-
-# 依赖已安装且锁文件未变时，可跳过 install。
-pnpm --dir frontend install --frozen-lockfile
-pnpm --dir frontend build
-.\backend\mvnw.cmd -f backend/pom.xml clean package -DskipTests
-
-docker compose -p commerce-dataagent build app
-docker compose -p commerce-dataagent up -d --no-deps --wait app
-
-docker compose -p commerce-dataagent ps
-Invoke-RestMethod http://127.0.0.1:8080/api/health # 自定义端口时同步修改
-(Invoke-WebRequest http://127.0.0.1:8080/shop/index.html).StatusCode
-(Invoke-WebRequest http://127.0.0.1:8080/admin/).StatusCode
-```
-
-`clean package` 清除旧构建产物后重新归入前端静态资源；`-DskipTests` 用于已完成相关验证后的打包，本身不代表测试通过。`--no-deps` 只更新 app，要求现有 PostgreSQL 已启动且健康。数据库停止时先执行 `docker compose -p commerce-dataagent up -d --wait postgres`，再更新 app。
-
-如果镜像已经构建成功，只需启动或更新应用容器：
-
-```powershell
-docker compose -p commerce-dataagent up -d --no-deps --wait app
-```
-
-上述更新沿用原 `postgres-data`、`media-data`、`log-data` 卷，不执行 `Initialize`、重置或重新导入种子；不要删除卷或改用另一个 Compose 项目名。Docker 构建依赖已打包的 Jar 和 `demo/media/`，`.dockerignore` 必须同时放行这两类文件。镜像内的示例图片不会覆盖已有媒体卷。
-
-部署后确认 app 和 PostgreSQL 为 `healthy`，健康接口及商城、后台页面均返回 200。浏览器刷新商城后检查：卡片图片正常；点击图片/信息区能打开详情；点击「＋」能打开规格选择，取消不加购；右上角购物车、订单、地址和账户入口可打开；手机无横向溢出。若仍显示旧样式，使用 `Ctrl+F5` 强制刷新。HTML 返回 200 只说明入口可达，仍需检查实际页面与接口。
-
-2026-12-25 已按此流程部署并完成浏览器检查；部署前后数据库记录数量、原 PostgreSQL 容器及应用卷挂载一致，图片文件路径与 SHA-256 一致。完整记录见[商城改造与部署验收](docs/superpowers/reports/2026-12-25-storefront-compact-ui-acceptance.md)。Agent 索引和 Worker 的可选状态不因商城更新自动就绪。
-
-若升级包含**新增数据库迁移脚本**，先停止 app 及在运行的 Worker、暂停外部写入，将**数据库与图片文件配套备份**。重新执行前端依赖安装和构建、Maven 打包，并构建新镜像；旧媒体卷不会随新镜像补文件，若升级包含新的演示图片，应先按 [图片部署说明](docs/product-media.md) 把清单文件装入原媒体卷并核对摘要，再运行 `Initialize` 增量迁移，最后启动 app 和原先启用的 Worker。不要修改既有 Flyway 脚本或删除媒体卷来补图。
-
-普通重启使用 `docker compose -p commerce-dataagent restart app`；修改 `.env` 后用 `up -d --build --wait app` 更新容器，`restart` 不会重新读取环境变量。停止默认服务用 `docker compose -p commerce-dataagent stop app postgres`，Worker 若已启动先停止它；停止服务保留三个卷。不要用 `down -v` 作为升级或重启步骤。
+普通重启使用 `docker compose -p commerce-dataagent restart app`。停止默认服务用 `docker compose -p commerce-dataagent stop app postgres`，Worker 若已启动先停止它。停止服务保留三个卷。代码或配置有变化时，请按[重新打包部署](#修改代码后重新打包部署)更新容器。
 
 数据库运维脚本默认 dry-run，核对目标后才加 `-Apply`；备份、空库恢复与精确重置见 [部署与恢复](docs/postgresql-deployment.md)，配套图片恢复见 [图片说明](docs/product-media.md)及 `scripts/storefront-media-backup.py`。单独 PG dump 不包含图片、日志或其他评测数据库，固定基线须逐库备份。
 

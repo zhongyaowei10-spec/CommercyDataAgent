@@ -140,7 +140,8 @@ test('详情切换规格后按实际价格加入购物车', async ({ page }) => 
 });
 
 
-test('紧凑卡片、规格确认与个人信息按需显示', async ({ page }) => {
+test('小目录保持三栏首屏和标准商品卡，规格与个人信息按需显示', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await login(page, 'shop', 'customer-b');
   const csrf = await (await page.request.get(base + '/api/auth/csrf')).json();
   const existing = await (await page.request.get(base + '/api/customer/cart')).json();
@@ -152,8 +153,20 @@ test('紧凑卡片、规格确认与个人信息按需显示', async ({ page }) 
   await expect(page.locator('dialog[open]')).toHaveCount(0);
   const card = catalog.locator('.product-card').filter({ hasText: '棉麻收纳篮' });
   await expect(card).toContainText('可售');
-  const bounds = await card.boundingBox();
-  expect(bounds.width).toBeLessThanOrEqual(181);
+  const [first, second] = await catalog.locator('.product-card').evaluateAll(cards =>
+    cards.map(card => card.getBoundingClientRect().toJSON()));
+  const bounds = await catalog.boundingBox();
+  expect(first.y).toBeCloseTo(second.y);
+  expect(first.width).toBeCloseTo(second.width, 1);
+  expect(first.right).toBeLessThan(second.x);
+  expect(first.x).toBeCloseTo(bounds.x);
+  expect(first.width * 5 + (second.x - first.right) * 4).toBeCloseTo(bounds.width, 0);
+  const categories = await page.getByRole('navigation', { name: '商品分类', exact: true }).boundingBox();
+  const hero = await page.locator('.hero').boundingBox();
+  const account = await page.locator('.shortcuts').boundingBox();
+  expect(categories.x + categories.width).toBeLessThan(hero.x);
+  expect(hero.x + hero.width).toBeLessThan(account.x);
+  expect(hero.y + hero.height).toBeCloseTo(account.y + account.height, 0);
   await card.getByRole('button', { name: /选择规格/ }).click();
   const spec = page.getByRole('dialog', { name: '选择商品规格' });
   await expect(spec.getByRole('radio')).toHaveCount(2);
@@ -174,6 +187,13 @@ test('紧凑卡片、规格确认与个人信息按需显示', async ({ page }) 
   for (const width of [1440, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
+    if (width <= 390) {
+      const cards = catalog.locator('.product-card');
+      const left = await cards.first().boundingBox();
+      const right = await cards.last().boundingBox();
+      expect(right.y).toBeCloseTo(left.y);
+      expect(right.x).toBeGreaterThan(left.x + left.width);
+    }
   }
   const cleanupCsrf = await (await page.request.get(base + '/api/auth/csrf')).json();
   for (const line of lines) await page.request.delete(base + `/api/customer/cart/items/${line.id}?revision=${line.revision}`, { headers: { [cleanupCsrf.headerName]: cleanupCsrf.token } });

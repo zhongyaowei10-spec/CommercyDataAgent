@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ShopIcon from './ShopIcon.vue';
 import { yuan } from '../shared/trade-client';
 import type { PublicProductCard } from '../shared/storefront-client';
 defineProps<{ product: PublicProductCard; disabled: boolean; guest?: boolean }>();
@@ -14,115 +15,50 @@ defineEmits<{ detail: []; add: [] }>();
       <div class="price-row">
         <strong>{{ yuan(product.minPrice) }} <small>起</small></strong>
         <button v-if="!guest" type="button" class="quick-add" :disabled="disabled || product.availableQuantity === 0"
-          :aria-label="`${product.name} 选择规格`" title="选择商品规格" @click="$emit('add')">+</button>
+          :aria-label="`${product.name} 加入购物车，选择规格`" title="选择商品规格" @click="$emit('add')"><ShopIcon name="cart" /></button>
       </div>
     </div>
   </article>
 </template>
 <style scoped>
 .product-card {
-  position:relative;
-  min-width:0;
-  overflow:hidden;
-  border:1px solid var(--line);
-  border-radius:9px;
-  background:var(--surface);
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 13px;
 }
-.detail-hit {
-  position:absolute;
-  inset:0;
-  z-index:1;
-  width:100%;
-  height:100%;
-  padding:0;
-  border:0;
-  border-radius:inherit;
-  background:transparent;
-}
-.detail-hit:focus-visible {
-  outline:3px solid var(--accent);
-  outline-offset:-3px;
-}
-.product-card:hover {
-  border-color:#dca487;
-}
-.art {
-  position:relative;
-  aspect-ratio:1;
-  background:#f1f3f5;
-}
-.art img {
-  position:absolute;
-  inset:0;
-  width:100%;
-  height:100%;
-  object-fit:contain;
-  padding:10px;
-}
-.summary {
-  padding:10px 12px;
-  display:flex;
-  flex-direction:column;
-  gap:5px;
-}
-.name {
-  font-size:14px;
-  line-height:1.45;
-  white-space:nowrap;
-  overflow:hidden;
-  text-overflow:ellipsis;
-}
-.card-meta {
-  font-size:11px;
-  color:var(--muted);
-}
-.price-row strong small {
-  font-size:11px;
-  font-weight:400;
-}
-.price-row {
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:6px;
-  min-height:28px;
-}
-.price-row strong {
-  font-size:18px;
-  color:var(--accent);
-  font-variant-numeric:tabular-nums;
-}
+.product-card:hover, .product-card:focus-within { border-color: var(--muted); }
+.detail-hit { position: absolute; inset: 0; width: 100%; border: 0; background: transparent; }
+.detail-hit:focus-visible { outline-offset: -3px; border-radius: inherit; }
+.art { width: 100%; aspect-ratio: 1; background: #f3f2ed; }
+.art img { width: 100%; height: 100%; object-fit: cover; object-position: center 72%; display: block; }
+.summary { min-width: 0; padding: 10px 14px; }
+.name, .card-meta { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.name { font-size: 15px; font-weight: 600; }
+.card-meta { font-size: 12px; margin: 3px 0 6px; color: var(--muted); }
+.price-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; }
+strong { font-size: 20px; letter-spacing: -.4px; overflow-wrap: anywhere; }
+small { font-size: 12px; font-weight: 400; }
 .quick-add {
-  position:relative;
-  z-index:2;
-  flex-shrink:0;
-  display:grid;
-  place-items:center;
-  width:28px;
-  height:28px;
-  padding:0;
-  border:1px solid #edc2ac;
-  border-radius:7px;
-  background:var(--accent-soft);
-  color:var(--accent);
-  font-size:22px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 0;
+  width: 32px;
+  height: 32px;
+  color: var(--accent-ink);
+  background: var(--accent);
+  font-size: 17px;
 }
-.quick-add:disabled {
-  opacity:.45;
-}
-.quick-add:focus-visible {
-  outline:2px solid var(--accent);
-  outline-offset:2px;
-}
-@media(max-width:700px) {
-  .summary {
-    padding:9px 10px;
-  }
-  .name {
-    font-size:13px;
-  }
-  .art img {
-    padding:8px;
-  }
+.quick-add:hover:not(:disabled) { color: var(--ink); background: var(--accent-soft); }
+.quick-add:disabled { opacity: .45; }
+@media (max-width: 640px) {
+  .summary { padding: 10px; }
+  .name { font-size: 14px; }
+  strong { font-size: 17px; }
+  .quick-add { width: 29px; height: 29px; }
 }
 </style>

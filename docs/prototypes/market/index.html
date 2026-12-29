@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>橙意集市 · 自营好物</title>
+  <link rel="stylesheet" href="market.css">
+  <script defer src="market.js"></script>
+</head>
+<body>
+  <div class="bar">
+    <div class="wrap">
+      <span><i data-icon="shield"></i> 自营正品 <em></em> 全站免运费 <em></em> 未发货可申请整单退款</span>
+      <nav aria-label="个人服务">
+        <button data-panel="account">你好，小橙</button><em></em>
+        <button data-orders="全部">我的订单</button><em></em>
+        <button data-panel="address">收货地址</button><em></em>
+        <button data-panel="help">帮助中心</button>
+      </nav>
+    </div>
+  </div>
+  <header>
+    <div class="mast wrap">
+      <a class="brand" href=""><b>橙</b><span>橙意集市<small>自营 · 精选日常好物</small></span></a>
+      <form role="search">
+        <i data-icon="search"></i>
+        <input type="search" id="query" aria-label="搜索商品名称或编码" placeholder="搜索商品名称或编码">
+        <button class="dark">搜索</button>
+      </form>
+      <button class="cart pill" data-panel="cart"><i data-icon="cart"></i>购物车 <b id="count"></b></button>
+    </div>
+    <nav class="wrap menu" aria-label="商城导航">
+      <button id="all" class="dark"><i data-icon="menu"></i>全部商品分类</button>
+      <button data-nav="首页">首页</button>
+      <button data-nav="新品上架">新品上架</button>
+      <button data-nav="热销排行">热销排行</button>
+      <button data-nav="百元好物">百元好物</button>
+      <button class="history" data-panel="history"><i data-icon="history"></i>浏览记录</button>
+    </nav>
+  </header>
+  <main class="wrap">
+    <div class="feature">
+      <nav id="categories" class="surface" aria-label="商品分类"></nav>
+      <section class="hero" aria-label="本周推荐">
+        <div id="backdrop"></div>
+        <div class="copy">
+          <span id="topic"></span>
+          <h1></h1>
+          <button class="dark pill" id="visit">立即选购 <i data-icon="arrow"></i></button>
+        </div>
+        <div id="dots"></div>
+      </section>
+      <aside class="surface">
+        <div class="user">
+          <button data-panel="account" class="avatar" aria-label="个人中心"><i data-icon="smile"></i></button>
+          <div><strong>你好，小橙</strong><button data-panel="account">个人中心 <i data-icon="next"></i></button></div>
+        </div>
+        <div id="orders"></div>
+        <div class="rank">
+          <div><b>人气好物榜</b><button data-nav="热销排行">更多<i data-icon="next"></i></button></div>
+          <div id="leaders"></div>
+        </div>
+      </aside>
+    </div>
+    <section id="shelf">
+      <div class="tools">
+        <h2 id="heading">精选好物</h2>
+        <button id="reset" hidden>全部商品 <i data-icon="close"></i></button>
+        <div class="sort">
+          <button data-sort="综合">综合</button>
+          <button data-sort="销量">销量<i data-icon="down"></i></button>
+          <button data-sort="价格">价格<i data-icon="sort"></i></button>
+        </div>
+      </div>
+      <div id="products" aria-live="polite"></div>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap"><span>© 2026 橙意集市　·　原型演示，商品与订单为示例</span><a id="mode"></a></div>
+  </footer>
+  <dialog aria-labelledby="title">
+    <div class="top"><h2 id="title"></h2><button id="close" aria-label="关闭"><i data-icon="close"></i></button></div>
+    <div id="body"></div>
+  </dialog>
+</body>
+</html>

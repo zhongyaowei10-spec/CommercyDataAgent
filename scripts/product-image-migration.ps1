@@ -43,7 +43,8 @@ try {
     }
     $activeWrites = '0'
     if ($postgres) {
-        $activeWrites = docker exec $postgres sh -c "PGPASSWORD=`"$POSTGRES_PASSWORD`" psql -X -h 127.0.0.1 -U `"$POSTGRES_USER`" -d `"$Database`" -Atc `"SELECT count(*) FROM pg_stat_activity WHERE datname='$Database' AND pid<>pg_backend_pid() AND state='active'`""
+        # 由容器内的 shell 读取数据库账号和密码，避免 PowerShell 在宿主机提前展开。
+        $activeWrites = docker exec -e "POSTGRES_DB=$Database" $postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -X -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid() AND state=''active''"'
         if ($LASTEXITCODE) { throw 'Cannot check active writes on target database.' }
     }
     if ($activeWrites.Trim() -ne '0' -and $Phase -in @('Expand','Contract','Reverse')) {
